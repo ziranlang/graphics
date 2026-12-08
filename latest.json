@@ -1,0 +1,24 @@
+{
+  "bundle": {
+    "file": "bundle.tar",
+    "sha256": "465284b82b41559f2bd1491c97a7fead34edab803ed44a96a645eb9484a38521"
+  },
+  "commit": "17851e8335be625eb9979d1a85bb09c20fcb4d7e",
+  "dependencies": {},
+  "dirty": false,
+  "entries": {},
+  "format": 1,
+  "hosts": {
+    "files": {
+      "cairo_x11.c": "3fbe0885661b53ca783636aa124081bde6798560753155acb2ef9d20ec45229b"
+    },
+    "service": null
+  },
+  "name": "ziran/graphics",
+  "toolchain": {
+    "commit": "729d38c37d32d2508a46aa01551d04629ce0c31f",
+    "compiler_sha256": "9e5a987985393a644c3b7581817c11b4aa3708e283c6c0fe6d95170ae169230a",
+    "repository": "ziran/tao",
+    "ziran_sha256": "840363c61122ea2f83415205eb6d8d645bb4adc4c9b4e738528b6a0136156308"
+  }
+}
