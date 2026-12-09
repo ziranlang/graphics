@@ -13,7 +13,7 @@
     "signature.h": "23c17a512298b8be96bb105158c559d7e3f0af27ed7faf98c96cfa0355b6ecb9",
     "signature.ts": "5b80396bd502a4d7480a3423928cb444e390d2346ef8881ba2eedfdc75bcc57d",
     "web.ts": "2e9bdf759a0ea294e3747c9d86b86b8267a990b22a591ad11a4356d0e8725f36",
-    "zx-package.json": "0cc9db8375e9b6c1c3216f45845d1ddc49dc20a8187d40f78bd67f7ade22c635"
+    "zx-package.json": "da43f6dd2fe89ec441742d31a7c25570a629b3af1b052e670b347a48af058a7e"
   },
   "status": "reviewed-with-findings",
   "findings": [
@@ -115,6 +115,15 @@
         "zx-package.json"
       ],
       "scope": "Traced registration of per-runtime image-provider slots, location of the handle range, load and result dispatch, existing handle checks and disposal. Verified the package peer revision against the pushed structured host source. Existing encoded byte and decode findings remain applicable. Current C source passed strict syntax checks."
+    },
+    {
+      "reviewed_at": "2026-12-09",
+      "reviewer": "Codex-assisted internal review",
+      "source_commit": "9854e8cb536d7852cedc824e489534479b15f110",
+      "files": [
+        "zx-package.json"
+      ],
+      "scope": "Traced the changed pins (ziran/host) through the current package cohort. The Android host now resolves app Java classes through the application class loader on native-created threads. Peer manifest and review updates preserve the already reviewed provider source hashes."
     }
   ]
 }

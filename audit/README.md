@@ -67,3 +67,8 @@ uses the range to select the image callbacks. The Graphics service still
 resolves request IDs against its own pool, checks bounded data, and clears
 its registrations during disposal. The previous multi-image fixtures used
 one provider. Runtime routing was inspected separately for this follow-up.
+
+The Android host dependency follow-up reviewed `9854e8c`.
+The shared host resolves app Java classes through the application class
+loader on native-created threads. The provider source files matched
+their review hashes and the manifest pins match the current cohort.
