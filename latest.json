@@ -1,26 +1,26 @@
 {
   "assets": {
     "files": {
-      "audit/README.md": "b9499e386f2ad6803dcc88594e8b66e078faed31a98db486ba6d2e3089bfed58",
-      "audit/report.json": "927535e33bf17bd6995bfc69925dbcd6f536fcc45c8e59491ca7e9cb607d7fa7"
+      "audit/README.md": "3e48ccf484a63fd8bd2007b6ff5af96500d147cf76f64092f6716320c3e29d54",
+      "audit/report.json": "4ef2325429233f774091b8517dbdd25876275628189cc59e0cf4677f078b2c38"
     }
   },
   "bundle": {
     "file": "bundle.tar",
-    "sha256": "e614c5729c445297a99d0f11e6aba85842df709f7609de7c50f459e20ebd2f3a"
+    "sha256": "62a244997ef268c3f9b91e0473b0852ec435b2e85827922af1a625e01c2efd94"
   },
-  "commit": "d324637cef45fc5faea2b9e05d84ac78f1cebd5b",
+  "commit": "d881d8630a27bbdd5807ad8524036f81589612b6",
   "dependencies": {
     "ziran/bytes": {
-      "commit": "71aa8c1a48e6564ea7dc82d3e24c1ddd57236124",
+      "commit": "346b36e1d0ea9e659fd2537be66495a6a68784e1",
       "source": "sibling:bytes"
     },
     "ziran/host": {
-      "commit": "e3b4f6b119b68353dfb2b474831194fca9949e1b",
+      "commit": "3e9b517b8be891b3f826fff16d326dacadeadf27",
       "source": "sibling:host"
     },
     "ziran/json": {
-      "commit": "3e41139b9023bd3c032ce1c0d1ea6e1ccb2f9c6f",
+      "commit": "1c684f56d21c74a8347a205b700d3b73624f48ac",
       "source": "sibling:json"
     }
   },
@@ -35,7 +35,7 @@
             "exports": [
               {
                 "name": "decodeHex",
-                "type": "(arg0: string) => Array<number> | void"
+                "type": "(arg0: string) => Array<number> | undefined"
               },
               {
                 "name": "isHex",
@@ -60,7 +60,7 @@
               },
               {
                 "name": "isObject",
-                "type": "(arg0: unknown) => boolean"
+                "type": "(arg0: unknown) => arg0 is { [key: string]: unknown; }"
               }
             ],
             "id": "../json/json.ts"
@@ -93,7 +93,7 @@
               },
               {
                 "name": "beginImage",
-                "type": "(arg0: string, arg1: number, arg2: string, arg3?: string | void, arg4?: number | void) => { \"mime\": string; \"__ziranImage\": number; } | void"
+                "type": "(arg0: string, arg1: number, arg2: string, arg3?: string | undefined, arg4?: number | undefined) => { \"mime\": string; \"__ziranImage\": number; } | undefined"
               }
             ],
             "id": "image.ts"
@@ -106,9 +106,9 @@
       },
       "file": "image.zx",
       "interface": "image.zx.d.ts",
-      "interface_sha256": "50d1316836ce9d006119398d548eab0d01d29623f9052bfe978d30d81a45b84e",
+      "interface_sha256": "170697736f5f665c134befeb5b380f00c7f6384d943a161a185d1e801763c7e9",
       "kind": "library",
-      "sha256": "9055dbebce68b9ed17df11cb2afab524053647b11dbe1b10cda30def0e7a7521",
+      "sha256": "d601ecfda2e86ca9efef7f65e95b735d5eb2d2385685fc60ccba72f1a6fc2cb6",
       "source": "image.ts"
     }
   },
@@ -126,8 +126,8 @@
   },
   "name": "ziran/graphics",
   "toolchain": {
-    "commit": "39b6b8b54309910287eb9a9ae21ae36cfbe7ecb0",
-    "compiler_sha256": "8807df313b44eb0c10745836a459ab4c3150498c7eb6cc76f0befff30ca21866",
+    "commit": "62c1729ab6dea8c62a016c5e832598587e6605b0",
+    "compiler_sha256": "c76d86d2ce6106757d34e4fcce530e9e6c609cd65d0e76f847e9b61453833516",
     "repository": "ziran/tao",
     "ziran_sha256": "840363c61122ea2f83415205eb6d8d645bb4adc4c9b4e738528b6a0136156308"
   }
