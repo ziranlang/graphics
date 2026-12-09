@@ -1,0 +1,98 @@
+{
+  "format": 1,
+  "module": "graphics",
+  "audit_kind": "source-review",
+  "reviewer": "Codex-assisted internal review",
+  "reviewed_at": "2026-12-08",
+  "source_commit": "17851e8335be625eb9979d1a85bb09c20fcb4d7e",
+  "source_files": {
+    "cairo_x11.c": "3fbe0885661b53ca783636aa124081bde6798560753155acb2ef9d20ec45229b",
+    "image.ts": "377a91ef7c5d2a012c1334941f609a87e28ecb088970a69aecf87594e139f35c",
+    "sealed.c": "f41efa790569a9b713dfea59547cd440ca118366fd5358d663d2698ffe428902",
+    "service.json": "a6b006fb9cfd8d524c505a38c3ac362b3f743cf9a97fc0bd5737c0e2c4fbac44",
+    "signature.h": "23c17a512298b8be96bb105158c559d7e3f0af27ed7faf98c96cfa0355b6ecb9",
+    "signature.ts": "5b80396bd502a4d7480a3423928cb444e390d2346ef8881ba2eedfdc75bcc57d",
+    "web.ts": "b5ce8edb20632d10e0507ca2131a8a88d5399bc31c7e24e5850b54fa5f96a94a",
+    "zx-package.json": "55e16012bd140d3addc9aa578b34a5b4d734848007bf631103c5fe369849f0c7"
+  },
+  "status": "reviewed-with-findings",
+  "findings": [
+    {
+      "id": "GFX-1",
+      "severity": "medium",
+      "status": "fixed",
+      "title": "Verify encoded image before exposing its handle",
+      "files": [
+        "image.ts",
+        "sealed.c",
+        "web.ts"
+      ],
+      "evidence": "Native call/open_chunk/load and browser request/append/decode enforce the declared byte budgets, isolate record and sealed encodings, and require authenticated or digest-verified bytes before any decoder access. Chromium rejected a wrong record digest and the XRender fixture rejected a wrong chunk key.",
+      "recommendation": "Keep checks before decoder entry in each provider."
+    },
+    {
+      "id": "GFX-2",
+      "severity": "medium",
+      "status": "fixed",
+      "title": "Verify format for authenticated historical data",
+      "files": [
+        "signature.h",
+        "signature.ts",
+        "sealed.c",
+        "web.ts"
+      ],
+      "evidence": "Finish verifies the full content digest before dispatching through matching signature checks. Explicit MIME must agree, and arbitrary external formats and URLs are outside the API. The decoder still validates the complete payload.",
+      "recommendation": "Keep format conformance and parser parity checks when adding a codec."
+    },
+    {
+      "id": "GFX-3",
+      "severity": "medium",
+      "status": "open",
+      "title": "Peak decoder memory and runtime depend on the platform",
+      "files": [
+        "sealed.c",
+        "web.ts"
+      ],
+      "evidence": "Encoded content is bounded at 64 MiB with one active handle. Browser decoding can allocate pixel storage before the decoded dimensions are checked. Native decoding and server-side graphics allocation have format- and platform-dependent peaks.",
+      "recommendation": "Measure decode peaks with large accepted images and validate dimensions before allocations where the decoder exposes this information."
+    },
+    {
+      "id": "GFX-4",
+      "severity": "medium",
+      "status": "accepted",
+      "title": "Stored format uses one key per chunk with a fixed zero nonce",
+      "files": [
+        "image.ts",
+        "sealed.c",
+        "web.ts"
+      ],
+      "evidence": "The generic load service only receives provided key and AAD. An identical key reused for distinct plaintext under the nonce would breach the AEAD contract. Scope and key derivation depend on the authenticated account reader.",
+      "recommendation": "Use unique derived or per-content keys and pass scope only from authenticated app adapters."
+    },
+    {
+      "id": "GFX-5",
+      "severity": "low",
+      "status": "accepted",
+      "title": "Image dismissal releases handles but OS and decoder storage can persist transiently",
+      "files": [
+        "sealed.c",
+        "web.ts"
+      ],
+      "evidence": "Native buffers are cleansed on cancel/dispose and the C and web source stop producing pixels for the identifier. Browser decode completion checks owner identity and destroys late bitmaps. Renderers evict decoded images on the next redraw.",
+      "recommendation": "Do not claim allocator, compositor or VM secure erasure from this lifecycle."
+    }
+  ],
+  "limitations": [
+    "Review concerns module source and renderer interfaces, not third-party OpenSSL, Noble, Cairo or codec internals.",
+    "Tests use private Xvfb, headless Chromium and a loopback fixture. They do not measure decoder peak allocations or side channels.",
+    "Account authentication, metadata freshness, origin selection and key derivation belong to the caller."
+  ],
+  "references": [
+    "https://www.rfc-editor.org/rfc/rfc8439",
+    "https://csrc.nist.gov/pubs/fips/180-4/upd1/final"
+  ],
+  "quantum": {
+    "category": "symmetric-and-hash-only",
+    "claim": "No public-key algorithm is provided by this module. The authentication and key distribution properties of the caller require separate review."
+  }
+}

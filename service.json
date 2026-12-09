@@ -1,0 +1,7 @@
+{
+  "prepare": "zx_graphics_prepare",
+  "ui": true,
+  "native": {"sources": ["sealed.c"], "packages": ["libcrypto >= 3.0.0"]},
+  "android": {"sources": ["sealed.c"], "packages": ["libcrypto >= 3.0.0"]},
+  "web": "web.ts"
+}

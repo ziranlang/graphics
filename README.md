@@ -15,3 +15,20 @@ chart calculations and series batching belong to `modules/charts/`. Separate
 
 The supported SVG subset is documented in `docs/typescript.md`. This module
 does not claim a complete SVG implementation.
+
+## Private image sources
+
+`image.ts` supplies a temporary `ImageHandle` for a portable `<img>` element.
+Start with an expected byte length, SHA-256 digest and media type. Use
+`application/octet-stream` for a historical record without a declared type.
+The default `sealed` encoding takes ChaCha20-Poly1305 chunks with their
+ciphertext addresses, keys and associated data. Each chunk uses the zero nonce
+defined by the stored format and needs a key unique to that chunk. The
+`record` encoding takes hex from previously authenticated account records.
+
+Both encodings verify the entire image digest and its format signature before
+providing bytes to the platform decoder. PNG, JPEG, WebP, GIF and AVIF are
+recognized. Actual decoding depends on the operating system's image codecs.
+Use `pollImage` to observe `pending`, `ready` or `failed`. A native decoder
+reports its result after the handle is passed to a visible `<img>`. Call
+`cancelImage` when the view closes or its account changes.

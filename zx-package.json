@@ -2,10 +2,20 @@
   "format": 1,
   "name": "ziran/graphics",
   "description": "Generic Tao graphics module for portable ZX applications.",
-  "entries": {},
+  "entries": {"image": {"source": "image.ts", "kind": "library"}},
+  "dependencies": {
+    "ziran/bytes": "latest",
+    "ziran/host": "latest",
+    "ziran/json": "latest"
+  },
   "hosts": {
+    "service": "service.json",
     "include": [
-      "cairo_x11.c"
+      "cairo_x11.c",
+      "sealed.c",
+      "signature.h",
+      "signature.ts"
     ]
-  }
+  },
+  "assets": ["audit/README.md", "audit/report.json"]
 }
