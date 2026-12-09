@@ -13,7 +13,7 @@
     "signature.h": "23c17a512298b8be96bb105158c559d7e3f0af27ed7faf98c96cfa0355b6ecb9",
     "signature.ts": "5b80396bd502a4d7480a3423928cb444e390d2346ef8881ba2eedfdc75bcc57d",
     "web.ts": "2e9bdf759a0ea294e3747c9d86b86b8267a990b22a591ad11a4356d0e8725f36",
-    "zx-package.json": "da43f6dd2fe89ec441742d31a7c25570a629b3af1b052e670b347a48af058a7e"
+    "zx-package.json": "2ba9851b77e37a6aa79a30fe0f20bff91fa7b1bc75e089dc5e82c282d9a8188b"
   },
   "status": "reviewed-with-findings",
   "findings": [
@@ -124,6 +124,24 @@
         "zx-package.json"
       ],
       "scope": "Traced the changed pins (ziran/host) through the current package cohort. The Android host now resolves app Java classes through the application class loader on native-created threads. Peer manifest and review updates preserve the already reviewed provider source hashes."
+    },
+    {
+      "reviewed_at": "2026-12-09",
+      "reviewer": "Codex-assisted internal review",
+      "source_commit": "d324637cef45fc5faea2b9e05d84ac78f1cebd5b",
+      "files": [
+        "zx-package.json"
+      ],
+      "scope": "Compared the package dependency targets ziran/bytes@71aa8c1, ziran/host@e3b4f6b, ziran/json@3e41139 with Tao SDK 39b6b8b. Reviewed the Host additions that resolve explicit native service names through the embedding. The existing provider source hashes match the preceding review."
+    },
+    {
+      "reviewed_at": "2026-12-09",
+      "reviewer": "Codex-assisted internal review",
+      "source_commit": "d324637cef45fc5faea2b9e05d84ac78f1cebd5b",
+      "files": [
+        "zx-package.json"
+      ],
+      "scope": "Checked the peer versions ziran/host@3e9b517b8be8 against the corrected SDK declarations at adf393fc3769. Existing provider source hashes remain covered by their preceding reviews."
     }
   ]
 }
