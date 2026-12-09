@@ -1,22 +1,22 @@
 {
   "assets": {
     "files": {
-      "audit/README.md": "4b6b367a089dfb425e0c6e49451ecfc3f430281a520d144195100402a95c2b6a",
-      "audit/report.json": "8aba91e4abb2955ace354fe8330b75f63af58f8d086e4d3e076e2cedd6cd845f"
+      "audit/README.md": "51df157ae187641bbabd45e22aad32a5b4dbd3df13b33aeefef628990ecac1d9",
+      "audit/report.json": "1d216160f2a0db8fbac9a9823eacf6f4ebd9e8842cc907957d145d068593e6bb"
     }
   },
   "bundle": {
     "file": "bundle.tar",
-    "sha256": "650eecc1b9fd6ec9b889c8a979191c795edb89aee7e50cbade38c1f89465cba5"
+    "sha256": "c95fcc1bb42d292b5b386456ceedc22db5996aae9c6ed47b66d6aeefe64a8d4a"
   },
-  "commit": "f4fdad6e1727fa04652662ac98008754f6d9f4ad",
+  "commit": "bcbfada05764c2db172f4b82dd31495461786614",
   "dependencies": {
     "ziran/bytes": {
       "commit": "25e97214560bb32cd4a2d17e29b17e7a6a524a97",
       "source": "sibling:bytes"
     },
     "ziran/host": {
-      "commit": "824715902e286f220c243b5d70a6bc5e2616ec50",
+      "commit": "266c1f72836abb13d55dc711c30798beabb28dae",
       "source": "sibling:host"
     },
     "ziran/json": {
@@ -134,7 +134,7 @@
   "hosts": {
     "files": {
       "cairo_x11.c": "3fbe0885661b53ca783636aa124081bde6798560753155acb2ef9d20ec45229b",
-      "sealed.c": "493e231efa92178717fb791b7f7018011b9031a4df7664ca3d02f51bd7dbee2c",
+      "sealed.c": "2be4128252046e6506aa5bceb4ac09f1d2ef4a58fc04b90da1e2cef940c33231",
       "service.json": "a6b006fb9cfd8d524c505a38c3ac362b3f743cf9a97fc0bd5737c0e2c4fbac44",
       "signature.h": "23c17a512298b8be96bb105158c559d7e3f0af27ed7faf98c96cfa0355b6ecb9",
       "signature.ts": "5b80396bd502a4d7480a3423928cb444e390d2346ef8881ba2eedfdc75bcc57d",
@@ -144,8 +144,8 @@
   },
   "name": "ziran/graphics",
   "toolchain": {
-    "commit": "aef9041f9353835634a36c42168190ecd056345e",
-    "compiler_sha256": "cd222ddd855a3896efdc15aa8d1d76907661c46e3d86afd320bd7aacc804ba44",
+    "commit": "228c0359e4b04470554fd22543ed10c06c416f51",
+    "compiler_sha256": "92c603e3f1365203606878d9afd2947346f487a46ee66cd834b4427530241799",
     "repository": "ziran/tao",
     "ziran_sha256": "840363c61122ea2f83415205eb6d8d645bb4adc4c9b4e738528b6a0136156308"
   }
