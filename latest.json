@@ -2,21 +2,21 @@
   "assets": {
     "files": {
       "audit/README.md": "4b6b367a089dfb425e0c6e49451ecfc3f430281a520d144195100402a95c2b6a",
-      "audit/report.json": "0654fa7f5e6c95fa337a3dfbcf7b2887d57ff59eccad0e5a3cb51d20a33aa6c7"
+      "audit/report.json": "8aba91e4abb2955ace354fe8330b75f63af58f8d086e4d3e076e2cedd6cd845f"
     }
   },
   "bundle": {
     "file": "bundle.tar",
-    "sha256": "8479d736c31969c9123fc29f764895c4ed03b95602146bc7be912bc14b21caed"
+    "sha256": "650eecc1b9fd6ec9b889c8a979191c795edb89aee7e50cbade38c1f89465cba5"
   },
-  "commit": "a2bea8d256bc66e94983c8edb72492d796d2ed44",
+  "commit": "f4fdad6e1727fa04652662ac98008754f6d9f4ad",
   "dependencies": {
     "ziran/bytes": {
       "commit": "25e97214560bb32cd4a2d17e29b17e7a6a524a97",
       "source": "sibling:bytes"
     },
     "ziran/host": {
-      "commit": "32bea79daf8cd07fc531f5d6a7986238c261c45b",
+      "commit": "824715902e286f220c243b5d70a6bc5e2616ec50",
       "source": "sibling:host"
     },
     "ziran/json": {
@@ -144,8 +144,8 @@
   },
   "name": "ziran/graphics",
   "toolchain": {
-    "commit": "e2ac4934645fd3dd80db5238dec520d89181b27e",
-    "compiler_sha256": "cc43fbca10867df1a7fa9d298ee6bf07bfd5c7f4f2bd2864c9cab2620d6a3042",
+    "commit": "aef9041f9353835634a36c42168190ecd056345e",
+    "compiler_sha256": "cd222ddd855a3896efdc15aa8d1d76907661c46e3d86afd320bd7aacc804ba44",
     "repository": "ziran/tao",
     "ziran_sha256": "840363c61122ea2f83415205eb6d8d645bb4adc4c9b4e738528b6a0136156308"
   }
