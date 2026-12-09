@@ -61,3 +61,9 @@ issuance and decrypted record persistence are outside the module's source scope.
   separate authenticated handles for a Gallery thumbnail and its full image.
 - `cbb6fa09eeb4ed5e6e58280af23a08bd0c57` ran the same two-handle scenario on
   private Xvfb and verified that native rendering removed both on dismissal.
+
+The native provider now registers a runtime-owned handle range. The runtime
+uses the range to select the image callbacks. The Graphics service still
+resolves request IDs against its own pool, checks bounded data, and clears
+its registrations during disposal. The previous multi-image fixtures used
+one provider. Runtime routing was inspected separately for this follow-up.

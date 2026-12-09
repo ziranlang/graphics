@@ -8,12 +8,12 @@
   "source_files": {
     "cairo_x11.c": "3fbe0885661b53ca783636aa124081bde6798560753155acb2ef9d20ec45229b",
     "image.ts": "1e45622735cb2e883055e619b7a111075c12ac5915938c33365e793749d12779",
-    "sealed.c": "493e231efa92178717fb791b7f7018011b9031a4df7664ca3d02f51bd7dbee2c",
+    "sealed.c": "2be4128252046e6506aa5bceb4ac09f1d2ef4a58fc04b90da1e2cef940c33231",
     "service.json": "a6b006fb9cfd8d524c505a38c3ac362b3f743cf9a97fc0bd5737c0e2c4fbac44",
     "signature.h": "23c17a512298b8be96bb105158c559d7e3f0af27ed7faf98c96cfa0355b6ecb9",
     "signature.ts": "5b80396bd502a4d7480a3423928cb444e390d2346ef8881ba2eedfdc75bcc57d",
     "web.ts": "2e9bdf759a0ea294e3747c9d86b86b8267a990b22a591ad11a4356d0e8725f36",
-    "zx-package.json": "9cadf0f3f38ec26c7bcd3bb33fb6c5c6e0a4ac06a1bb4ba7d65199815ea99c2f"
+    "zx-package.json": "0cc9db8375e9b6c1c3216f45845d1ddc49dc20a8187d40f78bd67f7ade22c635"
   },
   "status": "reviewed-with-findings",
   "findings": [
@@ -85,7 +85,8 @@
   "limitations": [
     "Review concerns module source and renderer interfaces, not third-party OpenSSL, Noble, Cairo or codec internals.",
     "Tests use private Xvfb, headless Chromium and a loopback fixture. They do not measure decoder peak allocations or side channels.",
-    "Account authentication, metadata freshness, origin selection and key derivation belong to the caller."
+    "Account authentication, metadata freshness, origin selection and key derivation belong to the caller.",
+    "Runtime image-provider routing was inspected at Tao 24a912b. The older authenticated multi-image render evidence predates the separate Raster provider. Verify simultaneous live provider slots in any deployment that exposes both."
   ],
   "references": [
     "https://www.rfc-editor.org/rfc/rfc8439",
@@ -104,6 +105,16 @@
         "zx-package.json"
       ],
       "scope": "Compared the fixed dependency revisions with the local Tao package cohort for ziran/host."
+    },
+    {
+      "reviewed_at": "2026-12-09",
+      "reviewer": "Codex-assisted internal review",
+      "source_commit": "26391701804cd6986275424018e7360284f9cb10",
+      "files": [
+        "sealed.c",
+        "zx-package.json"
+      ],
+      "scope": "Traced registration of per-runtime image-provider slots, location of the handle range, load and result dispatch, existing handle checks and disposal. Verified the package peer revision against the pushed structured host source. Existing encoded byte and decode findings remain applicable. Current C source passed strict syntax checks."
     }
   ]
 }
