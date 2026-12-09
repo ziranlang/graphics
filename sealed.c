@@ -31,7 +31,7 @@ typedef struct {
 
 typedef struct {
   ZxRuntime *runtime;
-  int next;
+  int base, next;
   Image images[IMAGE_SLOTS];
 } ImagePool;
 
@@ -170,9 +170,7 @@ static void dispose(void *state) {
   for (int i = 0; i < IMAGE_SLOTS; i++) {
     clear(&pool->images[i]);
   }
-  pool->runtime->image_source = NULL;
-  pool->runtime->image_result = NULL;
-  pool->runtime->image_host = NULL;
+  zx_image_provider_close(pool->runtime, pool);
   free(pool);
 }
 
@@ -211,7 +209,7 @@ static Image *reserve(ImagePool *pool, size_t size, int edge) {
       thumbnails += image->edge != 0;
     }
   }
-  if (!slot || pool->next == INT_MAX || size > POOL_BYTES - used ||
+  if (!slot || pool->next == ZX_IMAGE_SPAN - 1 || size > POOL_BYTES - used ||
       (edge == 0 && originals) || (edge != 0 && thumbnails == IMAGE_SLOTS - 1)) {
     return NULL;
   }
@@ -251,7 +249,7 @@ static ZxValue call(ZxRuntime *runtime, void *state, ZxValue input) {
     image->size = size;
     image->mime = mime;
     image->sealed = sealed;
-    image->id = ++pool->next;
+    image->id = pool->base + ++pool->next;
     image->edge = (int)edge;
     memcpy(image->hash, hash, sizeof hash);
     char answer[60];
@@ -323,8 +321,6 @@ void zx_graphics_prepare(ZxRuntime *runtime, void *platform) {
     zx_error("cannot allocate sealed image state");
   }
   pool->runtime = runtime;
-  runtime->image_host = pool;
-  runtime->image_source = load;
-  runtime->image_result = result;
+  pool->base = zx_image_provider(runtime, load, result, pool);
   zx_register_service(runtime, "graphics", call, pool, dispose);
 }
