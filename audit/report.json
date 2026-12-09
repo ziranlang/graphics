@@ -4,15 +4,15 @@
   "audit_kind": "source-review",
   "reviewer": "Codex-assisted internal review",
   "reviewed_at": "2026-12-08",
-  "source_commit": "17851e8335be625eb9979d1a85bb09c20fcb4d7e",
+  "source_commit": "1e5321aa691a5fbbb6d33ec9f1ecbc22d3cba1db",
   "source_files": {
     "cairo_x11.c": "3fbe0885661b53ca783636aa124081bde6798560753155acb2ef9d20ec45229b",
-    "image.ts": "377a91ef7c5d2a012c1334941f609a87e28ecb088970a69aecf87594e139f35c",
-    "sealed.c": "f41efa790569a9b713dfea59547cd440ca118366fd5358d663d2698ffe428902",
+    "image.ts": "1e45622735cb2e883055e619b7a111075c12ac5915938c33365e793749d12779",
+    "sealed.c": "493e231efa92178717fb791b7f7018011b9031a4df7664ca3d02f51bd7dbee2c",
     "service.json": "a6b006fb9cfd8d524c505a38c3ac362b3f743cf9a97fc0bd5737c0e2c4fbac44",
     "signature.h": "23c17a512298b8be96bb105158c559d7e3f0af27ed7faf98c96cfa0355b6ecb9",
     "signature.ts": "5b80396bd502a4d7480a3423928cb444e390d2346ef8881ba2eedfdc75bcc57d",
-    "web.ts": "b5ce8edb20632d10e0507ca2131a8a88d5399bc31c7e24e5850b54fa5f96a94a",
+    "web.ts": "2e9bdf759a0ea294e3747c9d86b86b8267a990b22a591ad11a4356d0e8725f36",
     "zx-package.json": "55e16012bd140d3addc9aa578b34a5b4d734848007bf631103c5fe369849f0c7"
   },
   "status": "reviewed-with-findings",
@@ -27,7 +27,7 @@
         "sealed.c",
         "web.ts"
       ],
-      "evidence": "Native call/open_chunk/load and browser request/append/decode enforce the declared byte budgets, isolate record and sealed encodings, and require authenticated or digest-verified bytes before any decoder access. Chromium rejected a wrong record digest and the XRender fixture rejected a wrong chunk key.",
+      "evidence": "Native and browser providers bound encoded bytes at 64 MiB per handle and 96 MiB total and cap the pool at one original plus six thumbnails. They isolate record and sealed encodings by handle and verify content before decoder access. Private Chromium and Xvfb displayed two independent authenticated handles and verified dismissal.",
       "recommendation": "Keep checks before decoder entry in each provider."
     },
     {
@@ -53,7 +53,7 @@
         "sealed.c",
         "web.ts"
       ],
-      "evidence": "Encoded content is bounded at 64 MiB with one active handle. Browser decoding can allocate pixel storage before the decoded dimensions are checked. Native decoding and server-side graphics allocation have format- and platform-dependent peaks.",
+      "evidence": "One original and six thumbnail handles share an encoded reservation limit of 96 MiB. A thumbnail requests a maximum edge of 512 pixels. Browser decode can allocate the full pixel storage before dimensions are checked and a second bitmap during scaling. Multiple decodes, native codecs, and platform graphics allocations have platform-dependent peaks.",
       "recommendation": "Measure decode peaks with large accepted images and validate dimensions before allocations where the decoder exposes this information."
     },
     {
@@ -78,7 +78,7 @@
         "sealed.c",
         "web.ts"
       ],
-      "evidence": "Native buffers are cleansed on cancel/dispose and the C and web source stop producing pixels for the identifier. Browser decode completion checks owner identity and destroys late bitmaps. Renderers evict decoded images on the next redraw.",
+      "evidence": "Dismissing a handle removes only that handle. Native encoded buffers and browser service-owned byte arrays are cleared. Browser decode and scaling completion verify that the same handle is still live and close late bitmaps. Renderers evict decoded images on the next redraw.",
       "recommendation": "Do not claim allocator, compositor or VM secure erasure from this lifecycle."
     }
   ],

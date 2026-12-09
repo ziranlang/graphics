@@ -4,6 +4,9 @@ import { photoType } from "./signature.js";
 
 const tag = 16;
 const maximum = 67108864;
+const poolBytes = 96 * 1024 * 1024;
+const thumbnailEdge = 512;
+const thumbnailSlots = 6;
 const part = 32768;
 const genericMime = "application/octet-stream";
 const mimeTypes = [
@@ -33,6 +36,7 @@ interface Content {
   bytes: Uint8Array<ArrayBuffer>;
   mime: string;
   size: number;
+  edge: number;
   hash: string;
   sealed: boolean;
   written: number;
@@ -56,35 +60,55 @@ function matches(bytes: Uint8Array, hex: string): boolean {
 
 export function prepare() {
   let next = 0;
-  let content: Content | undefined;
+  const images = new Map<number, Content>();
   let disposed = false;
 
-  function clear() {
-    content?.bytes.fill(0);
-    content?.chunk?.key.fill(0);
-    content?.bitmap?.close();
-    content = undefined;
+  function clear(content: Content) {
+    content.bytes.fill(0);
+    content.chunk?.key.fill(0);
+    content.bitmap?.close();
+    images.delete(content.id);
   }
 
   function begin(q: any) {
-    if (content || next === 2147483647) {
-      return { error: "busy" };
-    }
+    const edge = q.edge === undefined ? 0 : q.edge;
     if (
       !mimeTypes.includes(q.mime) ||
       !Number.isInteger(q.size) ||
       q.size < 1 ||
       q.size > maximum ||
+      !Number.isInteger(edge) ||
+      edge < 0 ||
+      edge > thumbnailEdge ||
       (q.encoding !== "sealed" && q.encoding !== "record") ||
       !digest(q.hash)
     ) {
       return { error: "request" };
     }
+    let reserved = 0,
+      thumbnails = 0,
+      originals = 0;
+    for (const image of images.values()) {
+      reserved += image.size;
+      if (image.edge === 0) {
+        originals++;
+      } else {
+        thumbnails++;
+      }
+    }
+    if (
+      next === 2147483647 ||
+      q.size > poolBytes - reserved ||
+      (edge === 0 ? originals !== 0 : thumbnails >= thumbnailSlots)
+    ) {
+      return { error: "busy" };
+    }
     try {
-      content = {
+      const content: Content = {
         id: ++next,
         bytes: new Uint8Array(q.size + tag),
         size: q.size,
+        edge,
         mime: q.mime,
         hash: q.hash,
         sealed: q.encoding === "sealed",
@@ -92,6 +116,7 @@ export function prepare() {
         decoding: false,
         failed: false
       };
+      images.set(content.id, content);
       return { id: next };
     } catch {
       return { error: "memory" };
@@ -164,26 +189,44 @@ export function prepare() {
 
   async function decode(active: Content) {
     active.decoding = true;
+    let bitmap: ImageBitmap | undefined;
     try {
       const data = new Blob([active.bytes.subarray(0, active.size)], {
         type: active.mime
       });
       active.bytes.fill(0);
       active.bytes = new Uint8Array(0);
-      const image = await createImageBitmap(data);
+      bitmap = await createImageBitmap(data);
       if (
-        content !== active ||
-        image.width > 16384 ||
-        image.height > 16384 ||
-        image.width * image.height > 16777216
+        images.get(active.id) !== active ||
+        bitmap.width > 16384 ||
+        bitmap.height > 16384 ||
+        bitmap.width * bitmap.height > 16777216
       ) {
-        image.close();
         active.failed = true;
         return;
       }
-      active.bitmap = image;
+      const longest = Math.max(bitmap.width, bitmap.height);
+      if (active.edge > 0 && longest > active.edge) {
+        const scaled = await createImageBitmap(bitmap, {
+          resizeWidth: Math.max(1, Math.round((bitmap.width * active.edge) / longest)),
+          resizeHeight: Math.max(
+            1,
+            Math.round((bitmap.height * active.edge) / longest)
+          ),
+          resizeQuality: "high"
+        });
+        bitmap.close();
+        bitmap = scaled;
+      }
+      if (images.get(active.id) === active) {
+        active.bitmap = bitmap;
+        bitmap = undefined;
+      }
     } catch {
       active.failed = true;
+    } finally {
+      bitmap?.close();
     }
   }
 
@@ -191,17 +234,17 @@ export function prepare() {
     if (q?.op === "begin") {
       return begin(q);
     }
-    const active = content;
-    if (!active || active.id !== q?.id) {
+    const active = images.get(q?.id);
+    if (!active) {
       return { error: "unknown" };
     }
     if (q.op === "cancel") {
-      clear();
+      clear(active);
       return {};
     }
     if (q.op === "poll") {
       if (active.failed) {
-        clear();
+        clear(active);
         return { error: "decode" };
       }
       return { ready: active.bitmap !== undefined };
@@ -244,7 +287,7 @@ export function prepare() {
         return { ready: false };
       }
     }
-    clear();
+    clear(active);
     return { error: "content" };
   }
 
@@ -263,11 +306,13 @@ export function prepare() {
       }
     },
     image(id: number): ImageBitmap | undefined {
-      return content?.id === id ? content.bitmap : undefined;
+      return images.get(id)?.bitmap;
     },
     dispose() {
       disposed = true;
-      clear();
+      for (const image of images.values()) {
+        clear(image);
+      }
     }
   };
 }

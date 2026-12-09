@@ -8,18 +8,32 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { TAG = 16, HASH = 32, PART = 32768, LIMIT = 67108864, SEALED = 16777216 + TAG };
+enum {
+  TAG = 16,
+  HASH = 32,
+  PART = 32768,
+  LIMIT = 64 * 1024 * 1024,
+  POOL_BYTES = 96 * 1024 * 1024,
+  THUMBNAIL_EDGE = 512,
+  IMAGE_SLOTS = 7,
+  SEALED = 16777216 + TAG
+};
 
 static const char generic_mime[] = "application/octet-stream";
 
 typedef struct {
-  ZxRuntime *runtime;
   unsigned char *bytes;
   unsigned char hash[HASH], address[HASH], key[HASH], aad[128];
   size_t size, written, chunk, received, aad_size;
   const char *mime;
-  int next, ready, decoded, sealed;
+  int id, edge, ready, decoded, sealed;
 } Image;
+
+typedef struct {
+  ZxRuntime *runtime;
+  int next;
+  Image images[IMAGE_SLOTS];
+} ImagePool;
 
 static ZxValue field(ZxRuntime *runtime, ZxValue value, const char *name) {
   return value.type == ZX_OBJECT ? zx_get(runtime, value, zx_utf8(runtime, name))
@@ -84,7 +98,7 @@ static void clear(Image *image) {
   OPENSSL_cleanse(image->key, sizeof image->key);
   image->bytes = NULL;
   image->size = image->written = image->chunk = image->received = 0;
-  image->ready = image->decoded = 0;
+  image->id = image->edge = image->ready = image->decoded = 0;
 }
 
 static int digest(const unsigned char *bytes, size_t size,
@@ -122,32 +136,44 @@ static int open_chunk(Image *image) {
   return ok;
 }
 
+static Image *find_image(ImagePool *pool, int id) {
+  for (int i = 0; id > 0 && i < IMAGE_SLOTS; i++) {
+    if (pool->images[i].id == id) {
+      return &pool->images[i];
+    }
+  }
+  return NULL;
+}
+
 static int load(void *state, int id, const unsigned char **bytes, size_t *length,
-                const char **mime) {
-  Image *image = state;
-  if (!image->ready || image->decoded < 0 || image->next != id) {
+                const char **mime, int *edge) {
+  Image *image = find_image(state, id);
+  if (!image || !image->ready || image->decoded < 0) {
     return 0;
   }
   *bytes = image->bytes;
   *length = image->size;
   *mime = image->mime;
+  *edge = image->edge;
   return 1;
 }
 
 static void result(void *state, int id, int opened) {
-  Image *image = state;
-  if (image->ready && image->next == id) {
+  Image *image = find_image(state, id);
+  if (image && image->ready) {
     image->decoded = opened ? 1 : -1;
   }
 }
 
 static void dispose(void *state) {
-  Image *image = state;
-  clear(image);
-  image->runtime->image_source = NULL;
-  image->runtime->image_result = NULL;
-  image->runtime->image_host = NULL;
-  free(image);
+  ImagePool *pool = state;
+  for (int i = 0; i < IMAGE_SLOTS; i++) {
+    clear(&pool->images[i]);
+  }
+  pool->runtime->image_source = NULL;
+  pool->runtime->image_result = NULL;
+  pool->runtime->image_host = NULL;
+  free(pool);
 }
 
 static int start_chunk(ZxRuntime *runtime, Image *image, ZxValue q) {
@@ -171,8 +197,29 @@ static int start_chunk(ZxRuntime *runtime, Image *image, ZxValue q) {
   return 1;
 }
 
+static Image *reserve(ImagePool *pool, size_t size, int edge) {
+  size_t used = 0;
+  int originals = 0, thumbnails = 0;
+  Image *slot = NULL;
+  for (int i = 0; i < IMAGE_SLOTS; i++) {
+    Image *image = &pool->images[i];
+    if (!image->id) {
+      slot = image;
+    } else {
+      used += image->size;
+      originals += image->edge == 0;
+      thumbnails += image->edge != 0;
+    }
+  }
+  if (!slot || pool->next == INT_MAX || size > POOL_BYTES - used ||
+      (edge == 0 && originals) || (edge != 0 && thumbnails == IMAGE_SLOTS - 1)) {
+    return NULL;
+  }
+  return slot;
+}
+
 static ZxValue call(ZxRuntime *runtime, void *state, ZxValue input) {
-  Image *image = state;
+  ImagePool *pool = state;
   if (input.type != ZX_STRING || input.heap->length > PART * 2 + 256) {
     return zx_utf8(runtime, "{\"error\":\"request\"}");
   }
@@ -183,13 +230,19 @@ static ZxValue call(ZxRuntime *runtime, void *state, ZxValue input) {
     const char *mime = mime_type(field(runtime, q, "mime"));
     size_t size = size_field(field(runtime, q, "size"), LIMIT);
     ZxValue encoding = field(runtime, q, "encoding");
+    ZxValue max_edge = field(runtime, q, "edge");
+    size_t edge = size_field(max_edge, THUMBNAIL_EDGE);
     int sealed = text(encoding, "sealed");
-    if (image->bytes || image->next == INT_MAX) {
-      return zx_utf8(runtime, "{\"error\":\"busy\"}");
-    }
+    unsigned char hash[HASH];
     if (!mime || !size || (!sealed && !text(encoding, "record")) ||
-        !hex(field(runtime, q, "hash"), image->hash, HASH)) {
+        (max_edge.type != ZX_VOID &&
+         (max_edge.type != ZX_NUMBER || (max_edge.number != 0 && !edge))) ||
+        !hex(field(runtime, q, "hash"), hash, HASH)) {
       return zx_utf8(runtime, "{\"error\":\"request\"}");
+    }
+    Image *image = reserve(pool, size, (int)edge);
+    if (!image) {
+      return zx_utf8(runtime, "{\"error\":\"busy\"}");
     }
     image->bytes = OPENSSL_malloc(size + TAG);
     if (!image->bytes) {
@@ -198,13 +251,16 @@ static ZxValue call(ZxRuntime *runtime, void *state, ZxValue input) {
     image->size = size;
     image->mime = mime;
     image->sealed = sealed;
+    image->id = ++pool->next;
+    image->edge = (int)edge;
+    memcpy(image->hash, hash, sizeof hash);
     char answer[60];
-    snprintf(answer, sizeof answer, "{\"id\":%d}", ++image->next);
+    snprintf(answer, sizeof answer, "{\"id\":%d}", image->id);
     return zx_utf8(runtime, answer);
   }
 
-  if (!image->bytes ||
-      size_field(field(runtime, q, "id"), INT_MAX) != (size_t)image->next) {
+  Image *image = find_image(pool, (int)size_field(field(runtime, q, "id"), INT_MAX));
+  if (!image) {
     return zx_utf8(runtime, "{\"error\":\"unknown\"}");
   }
   if (text(op, "cancel")) {
@@ -262,13 +318,13 @@ static ZxValue call(ZxRuntime *runtime, void *state, ZxValue input) {
 
 void zx_graphics_prepare(ZxRuntime *runtime, void *platform) {
   (void)platform;
-  Image *image = calloc(1, sizeof *image);
-  if (!image) {
+  ImagePool *pool = calloc(1, sizeof *pool);
+  if (!pool) {
     zx_error("cannot allocate sealed image state");
   }
-  image->runtime = runtime;
-  runtime->image_host = image;
+  pool->runtime = runtime;
+  runtime->image_host = pool;
   runtime->image_source = load;
   runtime->image_result = result;
-  zx_register_service(runtime, "graphics", call, image, dispose);
+  zx_register_service(runtime, "graphics", call, pool, dispose);
 }

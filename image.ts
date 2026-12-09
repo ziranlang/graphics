@@ -32,9 +32,12 @@ export function beginImage(
   mime: string,
   size: number,
   hash: string,
-  encoding = "sealed"
+  encoding = "sealed",
+  edge = 0
 ): ImageHandle | undefined {
-  const result = call(JSON.stringify({ op: "begin", mime, size, hash, encoding }));
+  const result = call(
+    JSON.stringify({ op: "begin", mime, size, hash, encoding, edge })
+  );
   if (
     result === undefined ||
     typeof result.id !== "number" ||

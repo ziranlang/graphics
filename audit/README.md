@@ -10,8 +10,9 @@ issuance and decrypted record persistence are outside the module's source scope.
 
 ## Findings
 
-- GFX-1 is fixed. Both providers accept a single image with at most 64 MiB of
-  encoded content. The append protocol accepts up to 32 KiB at a time. The
+- GFX-1 is fixed. Both providers reserve at most 64 MiB per image and 96 MiB across
+  one original and six thumbnails. Each request is scoped to its own handle.
+  The append protocol accepts up to 32 KiB at a time. The
   sealed path checks the SHA-256 ciphertext address, tag, exact plaintext size
   and final SHA-256. The record path accepts only bounded bytes from its caller
   and checks the exact size and final SHA-256. The default encoding expects
@@ -24,7 +25,9 @@ issuance and decrypted record persistence are outside the module's source scope.
 - GFX-3 remains open. The encoded-size and pixel ceilings bound some
   allocations. The browser checks the pixel ceiling after `createImageBitmap`
   returns, and canvas, XRender and codec allocations vary by format and
-  platform. Animated input can incur additional work inside decoders. There is
+  platform. Thumbnails are retained at a maximum requested edge of 512 pixels.
+  Several thumbnails can be decoding at once, and transient decoder allocations
+  can precede scaling. Animated input can incur additional work inside decoders. There is
   no measured common upper bound on peak memory or decode time.
 - GFX-4 is accepted for the released format. Its zero nonce is interoperable
   only with a unique key per sealed chunk. The graphics provider receives
@@ -54,3 +57,7 @@ issuance and decrypted record persistence are outside the module's source scope.
   Moto e6 play. The dialog's accessibility tree confirmed successful Android
   decode for the bearer-authorized upload and offline replica. It also
   confirmed rejection of an incorrect digest and dismissal of the dialog.
+- `21dde5418ba8a49c5b336c7ee1caa8c70c70` verified that Chromium displays
+  separate authenticated handles for a Gallery thumbnail and its full image.
+- `cbb6fa09eeb4ed5e6e58280af23a08bd0c57` ran the same two-handle scenario on
+  private Xvfb and verified that native rendering removed both on dismissal.
