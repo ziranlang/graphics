@@ -3,11 +3,11 @@
   "module": "graphics",
   "audit_kind": "source-review",
   "reviewer": "Codex-assisted internal review",
-  "reviewed_at": "2026-12-08",
+  "reviewed_at": "2026-12-09",
   "source_commit": "1e5321aa691a5fbbb6d33ec9f1ecbc22d3cba1db",
   "source_files": {
     "cairo_x11.c": "3fbe0885661b53ca783636aa124081bde6798560753155acb2ef9d20ec45229b",
-    "image.ts": "1e45622735cb2e883055e619b7a111075c12ac5915938c33365e793749d12779",
+    "image.ts": "74aebbf8f3e2a960ed0dfed2eebc703d52ae9491b22e3b1232cf568cdb70900b",
     "sealed.c": "2be4128252046e6506aa5bceb4ac09f1d2ef4a58fc04b90da1e2cef940c33231",
     "service.json": "a6b006fb9cfd8d524c505a38c3ac362b3f743cf9a97fc0bd5737c0e2c4fbac44",
     "signature.h": "23c17a512298b8be96bb105158c559d7e3f0af27ed7faf98c96cfa0355b6ecb9",
@@ -142,6 +142,15 @@
         "zx-package.json"
       ],
       "scope": "Checked the peer versions ziran/host@3e9b517b8be8 against the corrected SDK declarations at adf393fc3769. Existing provider source hashes remain covered by their preceding reviews."
+    },
+    {
+      "reviewed_at": "2026-12-09",
+      "reviewer": "Codex-assisted internal review",
+      "source_commit": "192e290287532c2d72579c5b91bb7dd38739e5f9",
+      "files": [
+        "image.ts"
+      ],
+      "scope": "Compared image.ts with its prior reviewed fingerprint. The only source change is the import of fixed host or UI bindings from the canonical core. The called binding, arguments, and provider implementations are identical."
     }
   ]
 }
