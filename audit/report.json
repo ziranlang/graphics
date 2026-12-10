@@ -14,7 +14,7 @@
     "service.json": "651eeb5045e59d202c8fed1fbe343f194b742b948989fcd56e39bfa254f340a1",
     "signature.h": "5015ae7a15a536ba1c5db4fb1f74806f479874f667861d1db3b030087e565296",
     "web.ts": "0f5a61b4baa2ea69721e6419e8443ff3e786448c40c56dc501a4db8bccc3858c",
-    "zx-package.json": "6f0af29d458bfee06c2ff03e753c4cf9bcef7d76e461e8fbd07bb3fbf4d14496"
+    "zx-package.json": "613f78895b5d50974f335e252ae204db4a58bce427d71608c0285b615ad464f3"
   },
   "status": "reviewed-with-findings",
   "findings": [
@@ -171,6 +171,15 @@
       ],
       "scope": "Reviewed the typed C client, the checked image handle and reply shapes, and the shared photo parser. The client uses the caller’s existing provider authority. Both providers still verify digests before classification and decoding. The browser classifier takes byte ranges of at most 4 KiB within the declared content size. Temporary bridge copies remain subject to the existing allocator and VM erasure limits.",
       "verification": "Local tests matched seven public declarations, record and sealed PNG replies on Linux, Chromium output pixels and 3,699 header cases. A raw browser service request exercised the C classifier with no typed Graphics call in the app. An Android fixture linked the real provider and C client for both ARM ABIs."
+    },
+    {
+      "reviewed_at": "2026-12-10",
+      "reviewer": "Codex-assisted internal review",
+      "source_commit": "3ecfbedcddc8b2557e3f4b15e48022bcb0fb9fc2",
+      "files": [
+        "zx-package.json"
+      ],
+      "scope": "Compared the manifest with the preceding review. The description is the only changed field. All other reviewed source fingerprints matched."
     }
   ]
 }

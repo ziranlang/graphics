@@ -89,3 +89,6 @@ provider implementations are identical.
 Source baseline `f5f0dfc`. Reviewed the typed C client, the checked image handle and reply shapes, and the shared photo parser. The client uses the caller’s existing provider authority. Both providers still verify digests before classification and decoding. The browser classifier takes byte ranges of at most 4 KiB within the declared content size. Temporary bridge copies remain subject to the existing allocator and VM erasure limits.
 
 Local tests matched seven public declarations, record and sealed PNG replies on Linux, Chromium output pixels and 3,699 header cases. A raw browser service request exercised the C classifier with no typed Graphics call in the app. An Android fixture linked the real provider and C client for both ARM ABIs.
+
+The manifest follow-up at `3ecfbedcddc8` verified the description edit.
+All other manifest fields and reviewed source fingerprints matched.
