@@ -83,3 +83,9 @@ Source follow-up at `192e290`. Compared image.ts with its prior reviewed
 fingerprint. The only source change is the import of fixed host or UI
 bindings from the canonical core. The called binding, arguments, and
 provider implementations are identical.
+
+## C client and common photo parser
+
+Source baseline `f5f0dfc`. Reviewed the typed C client, the checked image handle and reply shapes, and the shared photo parser. The client uses the caller’s existing provider authority. Both providers still verify digests before classification and decoding. The browser classifier takes byte ranges of at most 4 KiB within the declared content size. Temporary bridge copies remain subject to the existing allocator and VM erasure limits.
+
+Local tests matched seven public declarations, record and sealed PNG replies on Linux, Chromium output pixels and 3,699 header cases. A raw browser service request exercised the C classifier with no typed Graphics call in the app. An Android fixture linked the real provider and C client for both ARM ABIs.

@@ -3,17 +3,18 @@
   "module": "graphics",
   "audit_kind": "source-review",
   "reviewer": "Codex-assisted internal review",
-  "reviewed_at": "2026-12-09",
-  "source_commit": "1e5321aa691a5fbbb6d33ec9f1ecbc22d3cba1db",
+  "reviewed_at": "2026-12-10",
+  "source_commit": "f5f0dfc5b737168a4ba49a09a483377648c181a0",
   "source_files": {
     "cairo_x11.c": "3fbe0885661b53ca783636aa124081bde6798560753155acb2ef9d20ec45229b",
-    "image.ts": "74aebbf8f3e2a960ed0dfed2eebc703d52ae9491b22e3b1232cf568cdb70900b",
+    "client.c": "732d7d41fe4fe8d81f6c3e849d16d3f2252d938da26f3a6c43ecf3b0b23495a2",
+    "image.ts": "91d382563c016dca4ce5a35c4757eb8372fc1a0047ab189ef37afdd1a6b0d3a7",
+    "native.json": "8cd79f8f947c6141b3238c9cd637e151a31af4eb2a7ecba9b707e8f7674937a8",
     "sealed.c": "2be4128252046e6506aa5bceb4ac09f1d2ef4a58fc04b90da1e2cef940c33231",
-    "service.json": "a6b006fb9cfd8d524c505a38c3ac362b3f743cf9a97fc0bd5737c0e2c4fbac44",
-    "signature.h": "23c17a512298b8be96bb105158c559d7e3f0af27ed7faf98c96cfa0355b6ecb9",
-    "signature.ts": "5b80396bd502a4d7480a3423928cb444e390d2346ef8881ba2eedfdc75bcc57d",
-    "web.ts": "2e9bdf759a0ea294e3747c9d86b86b8267a990b22a591ad11a4356d0e8725f36",
-    "zx-package.json": "2ba9851b77e37a6aa79a30fe0f20bff91fa7b1bc75e089dc5e82c282d9a8188b"
+    "service.json": "651eeb5045e59d202c8fed1fbe343f194b742b948989fcd56e39bfa254f340a1",
+    "signature.h": "5015ae7a15a536ba1c5db4fb1f74806f479874f667861d1db3b030087e565296",
+    "web.ts": "0f5a61b4baa2ea69721e6419e8443ff3e786448c40c56dc501a4db8bccc3858c",
+    "zx-package.json": "6f0af29d458bfee06c2ff03e753c4cf9bcef7d76e461e8fbd07bb3fbf4d14496"
   },
   "status": "reviewed-with-findings",
   "findings": [
@@ -25,7 +26,8 @@
       "files": [
         "image.ts",
         "sealed.c",
-        "web.ts"
+        "web.ts",
+        "client.c"
       ],
       "evidence": "Native and browser providers bound encoded bytes at 64 MiB per handle and 96 MiB total and cap the pool at one original plus six thumbnails. They isolate record and sealed encodings by handle and verify content before decoder access. Private Chromium and Xvfb displayed two independent authenticated handles and verified dismissal.",
       "recommendation": "Keep checks before decoder entry in each provider."
@@ -37,11 +39,11 @@
       "title": "Verify format for authenticated historical data",
       "files": [
         "signature.h",
-        "signature.ts",
+        "client.c",
         "sealed.c",
         "web.ts"
       ],
-      "evidence": "Finish verifies the full content digest before dispatching through matching signature checks. Explicit MIME must agree, and arbitrary external formats and URLs are outside the API. The decoder still validates the complete payload.",
+      "evidence": "Finish verifies the full content digest before using the shared C signature parser. Explicit MIME must agree, and the decoder validates the complete payload. Browser byte reads stay within the checked content length and transfer at most 4 KiB per call.",
       "recommendation": "Keep format conformance and parser parity checks when adding a codec."
     },
     {
@@ -64,7 +66,8 @@
       "files": [
         "image.ts",
         "sealed.c",
-        "web.ts"
+        "web.ts",
+        "client.c"
       ],
       "evidence": "The generic load service only receives provided key and AAD. An identical key reused for distinct plaintext under the nonce would breach the AEAD contract. Scope and key derivation depend on the authenticated account reader.",
       "recommendation": "Use unique derived or per-content keys and pass scope only from authenticated app adapters."
@@ -76,9 +79,10 @@
       "title": "Image dismissal releases handles but OS and decoder storage can persist transiently",
       "files": [
         "sealed.c",
-        "web.ts"
+        "web.ts",
+        "client.c"
       ],
-      "evidence": "Dismissing a handle removes only that handle. Native encoded buffers and browser service-owned byte arrays are cleared. Browser decode and scaling completion verify that the same handle is still live and close late bitmaps. Renderers evict decoded images on the next redraw.",
+      "evidence": "Dismissing a handle removes only that handle. Native encoded buffers and browser service-owned byte arrays are cleared. Browser decode and scaling completion verify that the same handle is still live and close late bitmaps. Renderers evict decoded images on the next redraw. The C browser signature path reads bounded spans through temporary JS and WASM copies.",
       "recommendation": "Do not claim allocator, compositor or VM secure erasure from this lifecycle."
     }
   ],
@@ -151,6 +155,22 @@
         "image.ts"
       ],
       "scope": "Compared image.ts with its prior reviewed fingerprint. The only source change is the import of fixed host or UI bindings from the canonical core. The called binding, arguments, and provider implementations are identical."
+    },
+    {
+      "reviewed_at": "2026-12-10",
+      "reviewer": "Codex-assisted internal review",
+      "source_commit": "f5f0dfc5b737168a4ba49a09a483377648c181a0",
+      "files": [
+        "client.c",
+        "image.ts",
+        "native.json",
+        "service.json",
+        "signature.h",
+        "web.ts",
+        "zx-package.json"
+      ],
+      "scope": "Reviewed the typed C client, the checked image handle and reply shapes, and the shared photo parser. The client uses the caller’s existing provider authority. Both providers still verify digests before classification and decoding. The browser classifier takes byte ranges of at most 4 KiB within the declared content size. Temporary bridge copies remain subject to the existing allocator and VM erasure limits.",
+      "verification": "Local tests matched seven public declarations, record and sealed PNG replies on Linux, Chromium output pixels and 3,699 header cases. A raw browser service request exercised the C classifier with no typed Graphics call in the app. An Android fixture linked the real provider and C client for both ARM ABIs."
     }
   ]
 }
