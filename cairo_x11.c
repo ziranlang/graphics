@@ -1,4 +1,4 @@
-/* Optional SVG painter: linked only by a host that opts into Cairo. */
+/* SVG painter: linked only by a host that opts into Cairo. */
 #include <cairo/cairo-xlib.h>
 #include <math.h>
 #include "../../src/ui/svg.h"
