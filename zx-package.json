@@ -10,16 +10,15 @@
   },
   "dependencies": {
     "ziran/bytes": "latest",
-    "ziran/host": "3e9b517b8be891b3f826fff16d326dacadeadf27",
-    "ziran/json": "latest"
+    "ziran/host": "3e9b517b8be891b3f826fff16d326dacadeadf27"
   },
   "hosts": {
     "service": "service.json",
+    "native": "native.json",
     "include": [
       "cairo_x11.c",
       "sealed.c",
-      "signature.h",
-      "signature.ts"
+      "signature.h"
     ]
   },
   "assets": [

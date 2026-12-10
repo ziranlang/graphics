@@ -1,6 +1,5 @@
 import { chacha20poly1305 } from "@noble/ciphers/chacha.js";
 import { sha256 } from "@noble/hashes/sha2.js";
-import { photoType } from "./signature.js";
 
 const tag = 16;
 const maximum = 67108864;
@@ -58,7 +57,15 @@ function matches(bytes: Uint8Array, hex: string): boolean {
   return sha256(bytes).every((byte, index) => byte === expected[index]);
 }
 
-export function prepare() {
+type PhotoType = (
+  size: number,
+  read: (offset: number, length: number) => string
+) => string | undefined;
+
+type ServiceHost = { native(name: string): (...args: unknown[]) => unknown };
+
+export function prepare(host: ServiceHost) {
+  let photoType: PhotoType | undefined;
   let next = 0;
   const images = new Map<number, Content>();
   let disposed = false;
@@ -280,7 +287,10 @@ export function prepare() {
       active.written === active.size &&
       matches(active.bytes.subarray(0, active.size), active.hash)
     ) {
-      const type = photoType(active.bytes.subarray(0, active.size));
+      photoType ??= host.native("graphics.photoType") as PhotoType;
+      const type = photoType(active.size, (offset, length) =>
+        String.fromCharCode(...active.bytes.subarray(offset, offset + length))
+      );
       if (type && (active.mime === genericMime || active.mime === type)) {
         active.mime = type;
         void decode(active);

@@ -1,8 +1,6 @@
-import { parseJson } from "ziran";
 import type { ImageHandle } from "ziran";
-import { service } from "ziran";
+import { native, service } from "ziran";
 import { encodeHex } from "../bytes/hex";
-import { isObject } from "../json/json";
 
 export interface SealedChunk {
   size: number;
@@ -14,19 +12,32 @@ export interface SealedChunk {
 export type ImageStatus = "pending" | "ready" | "failed";
 const host = service("graphics");
 
-function call(request: string): Record<string, unknown> | undefined {
-  const reply = host(request);
-  const result = reply === undefined ? undefined : parseJson(reply);
-  if (
-    result === undefined ||
-    !result.ok ||
-    !isObject(result.value) ||
-    result.value.error !== undefined
-  ) {
-    return undefined;
-  }
-  return result.value;
-}
+type Transport = (request: string) => string | undefined;
+const begin: (
+  host: Transport,
+  mime: string,
+  size: number,
+  hash: string,
+  encoding: string,
+  edge: number
+) => ImageHandle | undefined = native("graphics.beginImage");
+const chunkImage: (host: Transport, image: ImageHandle, chunk: SealedChunk) => boolean =
+  native("graphics.beginChunk");
+const append: (
+  host: Transport,
+  image: ImageHandle,
+  bytes: number[],
+  encode: (bytes: number[]) => string
+) => boolean = native("graphics.appendImage");
+const record: (host: Transport, image: ImageHandle, bytes: string) => boolean = native(
+  "graphics.appendRecordImage"
+);
+const finish: (host: Transport, image: ImageHandle) => boolean =
+  native("graphics.finishImage");
+const poll: (host: Transport, image: ImageHandle) => ImageStatus =
+  native("graphics.pollImage");
+const cancel: (host: Transport, image: ImageHandle) => void =
+  native("graphics.cancelImage");
 
 export function beginImage(
   mime: string,
@@ -35,68 +46,29 @@ export function beginImage(
   encoding = "sealed",
   edge = 0
 ): ImageHandle | undefined {
-  const result = call(
-    JSON.stringify({ op: "begin", mime, size, hash, encoding, edge })
-  );
-  if (
-    result === undefined ||
-    typeof result.id !== "number" ||
-    result.id < 1 ||
-    result.id > 2147483647 ||
-    Math.floor(result.id) !== result.id
-  ) {
-    return undefined;
-  }
-  return { __ziranImage: result.id, mime };
+  return begin(host, mime, size, hash, encoding, edge);
 }
 
 export function beginChunk(image: ImageHandle, chunk: SealedChunk): boolean {
-  return (
-    call(
-      JSON.stringify({
-        op: "chunk",
-        id: image.__ziranImage,
-        size: chunk.size,
-        address: chunk.address,
-        key: chunk.key,
-        aad: chunk.aad
-      })
-    ) !== undefined
-  );
+  return chunkImage(host, image, chunk);
 }
 
 export function appendImage(image: ImageHandle, bytes: number[]): boolean {
-  if (!bytes.length || bytes.length > 32768) {
-    return false;
-  }
-  return (
-    call(
-      JSON.stringify({ op: "append", id: image.__ziranImage, bytes: encodeHex(bytes) })
-    ) !== undefined
-  );
+  return append(host, image, bytes, encodeHex);
 }
 
 export function appendRecordImage(image: ImageHandle, bytes: string): boolean {
-  if (!bytes.length || bytes.length > 65536) {
-    return false;
-  }
-  return (
-    call(JSON.stringify({ op: "record", id: image.__ziranImage, bytes })) !== undefined
-  );
+  return record(host, image, bytes);
 }
 
 export function finishImage(image: ImageHandle): boolean {
-  return call(JSON.stringify({ op: "finish", id: image.__ziranImage })) !== undefined;
+  return finish(host, image);
 }
 
 export function pollImage(image: ImageHandle): ImageStatus {
-  const reply = call(JSON.stringify({ op: "poll", id: image.__ziranImage }));
-  if (reply === undefined || typeof reply.ready !== "boolean") {
-    return "failed";
-  }
-  return reply.ready ? "ready" : "pending";
+  return poll(host, image);
 }
 
 export function cancelImage(image: ImageHandle): void {
-  call(JSON.stringify({ op: "cancel", id: image.__ziranImage }));
+  cancel(host, image);
 }
