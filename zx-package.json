@@ -1,7 +1,7 @@
 {
   "format": 1,
   "name": "ziran/graphics",
-  "description": "Generic Tao graphics module for portable ZX applications.",
+  "description": "Draw vector graphics and SVG shapes on screen.",
   "entries": {
     "image": {
       "source": "image.ts",
