@@ -6,7 +6,7 @@
   "reviewed_at": "2026-12-10",
   "source_commit": "f5f0dfc5b737168a4ba49a09a483377648c181a0",
   "source_files": {
-    "cairo_x11.c": "3fbe0885661b53ca783636aa124081bde6798560753155acb2ef9d20ec45229b",
+    "cairo_x11.c": "9d3f967074d1ef1ca1e92905ce8b09b28b971b0e00e4fb85ed27c8e1d4276f9d",
     "client.c": "732d7d41fe4fe8d81f6c3e849d16d3f2252d938da26f3a6c43ecf3b0b23495a2",
     "image.ts": "91d382563c016dca4ce5a35c4757eb8372fc1a0047ab189ef37afdd1a6b0d3a7",
     "native.json": "8cd79f8f947c6141b3238c9cd637e151a31af4eb2a7ecba9b707e8f7674937a8",
@@ -189,6 +189,15 @@
         "zx-package.json"
       ],
       "scope": "Compared dependency changes with the prior review and checked each new exact commit against its canonical module checkout. All other manifest fields and reviewed source fingerprints matched."
+    },
+    {
+      "reviewed_at": "2026-12-10",
+      "reviewer": "Claude-assisted internal review",
+      "source_commit": "49df2d3259cc9ce6a6b9571642fdb969c1e0a518",
+      "files": [
+        "cairo_x11.c"
+      ],
+      "scope": "Compared cairo_x11.c with the preceding reviewed version. The only change is wording in one comment; no code, declaration or behavior changed. All other reviewed source fingerprints matched."
     }
   ]
 }
