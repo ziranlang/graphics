@@ -14,7 +14,7 @@
     "service.json": "651eeb5045e59d202c8fed1fbe343f194b742b948989fcd56e39bfa254f340a1",
     "signature.h": "5015ae7a15a536ba1c5db4fb1f74806f479874f667861d1db3b030087e565296",
     "web.ts": "0f5a61b4baa2ea69721e6419e8443ff3e786448c40c56dc501a4db8bccc3858c",
-    "zx-package.json": "920f14e98d44f8d2399881d07a5ca61942a9a739f9c9231053aa1ee696549e7d"
+    "zx-package.json": "b93356cac9e29c24cdaebdc2ce7b30b11225452d407c47438fb1aed556459394"
   },
   "status": "reviewed-with-findings",
   "findings": [
@@ -198,6 +198,15 @@
         "cairo_x11.c"
       ],
       "scope": "Compared cairo_x11.c with the preceding reviewed version. The only change is wording in one comment; no code, declaration or behavior changed. All other reviewed source fingerprints matched."
+    },
+    {
+      "reviewed_at": "2026-12-10",
+      "reviewer": "Codex-assisted internal review",
+      "source_commit": "a692d9aba0a79d5e28c4129fe6ce9847bb146346",
+      "files": [
+        "zx-package.json"
+      ],
+      "scope": "Compared dependency changes with the prior review and checked each new exact commit against its canonical module checkout. All other manifest fields and reviewed source fingerprints matched."
     }
   ]
 }
