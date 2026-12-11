@@ -1,6 +1,12 @@
-#include "services.h"
 #include "signature.h"
 #include "zx/json.h"
+#ifdef __EMSCRIPTEN__
+#include "platform/web/service.h"
+#include <emscripten.h>
+#include <uchar.h>
+#else
+#include "services.h"
+#endif
 #include <limits.h>
 #include <math.h>
 #include <openssl/crypto.h>
@@ -16,7 +22,8 @@ enum {
   POOL_BYTES = 96 * 1024 * 1024,
   THUMBNAIL_EDGE = 512,
   IMAGE_SLOTS = 7,
-  SEALED = 16777216 + TAG
+  SEALED = 16777216 + TAG,
+  REQUEST_UNITS = PART * 2 + 256
 };
 
 static const char generic_mime[] = "application/octet-stream";
@@ -30,10 +37,22 @@ typedef struct {
 } Image;
 
 typedef struct {
+#ifdef __EMSCRIPTEN__
+  uint16_t reply[64];
+#else
   ZxRuntime *runtime;
-  int base, next;
+  int base;
+#endif
+  int next;
   Image images[IMAGE_SLOTS];
 } ImagePool;
+
+#ifdef __EMSCRIPTEN__
+static ImagePool *web_pool;
+extern void zx_graphics_adapter_decode(int id, const char *mime,
+                                       const unsigned char *bytes, size_t length);
+extern void zx_graphics_adapter_drop(int id);
+#endif
 
 static ZxValue field(ZxRuntime *runtime, ZxValue value, const char *name) {
   return value.type == ZX_OBJECT ? zx_get(runtime, value, zx_utf8(runtime, name))
@@ -91,12 +110,21 @@ static const char *mime_type(ZxValue value) {
   return NULL;
 }
 
-static void clear(Image *image) {
+static void clear_bytes(Image *image) {
   if (image->bytes) {
     OPENSSL_clear_free(image->bytes, image->written + image->received);
+    image->bytes = NULL;
   }
+}
+
+static void clear(Image *image) {
+  clear_bytes(image);
+#ifdef __EMSCRIPTEN__
+  if (image->ready) {
+    zx_graphics_adapter_drop(image->id);
+  }
+#endif
   OPENSSL_cleanse(image->key, sizeof image->key);
-  image->bytes = NULL;
   image->size = image->written = image->chunk = image->received = 0;
   image->id = image->edge = image->ready = image->decoded = 0;
 }
@@ -145,6 +173,41 @@ static Image *find_image(ImagePool *pool, int id) {
   return NULL;
 }
 
+#ifdef __EMSCRIPTEN__
+static Image *decoding(int id) {
+  Image *image = web_pool ? find_image(web_pool, id) : NULL;
+  return image && image->ready && !image->decoded ? image : NULL;
+}
+
+// Zero keeps the original dimensions. Positive results pack the resize dimensions.
+EMSCRIPTEN_KEEPALIVE int zx_graphics_web_dimensions(int id, int width, int height) {
+  Image *image = decoding(id);
+  if (!image) {
+    return -1;
+  }
+  if (width <= 0 || height <= 0 || width > 16384 || height > 16384 ||
+      width * height > 16777216) {
+    image->decoded = -1;
+    return -1;
+  }
+  int longest = width > height ? width : height;
+  if (!image->edge || longest <= image->edge) {
+    return 0;
+  }
+  int w = (width * image->edge + longest / 2) / longest;
+  int h = (height * image->edge + longest / 2) / longest;
+  return ((w ? w : 1) << 16) | (h ? h : 1);
+}
+
+EMSCRIPTEN_KEEPALIVE int zx_graphics_web_ready(int id, int opened) {
+  Image *image = decoding(id);
+  if (!image) {
+    return 0;
+  }
+  image->decoded = opened ? 1 : -1;
+  return 1;
+}
+#else
 static int load(void *state, int id, const unsigned char **bytes, size_t *length,
                 const char **mime, int *edge) {
   Image *image = find_image(state, id);
@@ -164,13 +227,23 @@ static void result(void *state, int id, int opened) {
     image->decoded = opened ? 1 : -1;
   }
 }
+#endif
 
 static void dispose(void *state) {
+#ifdef __EMSCRIPTEN__
+  (void)state;
+  ImagePool *pool = web_pool;
+#else
   ImagePool *pool = state;
+#endif
   for (int i = 0; i < IMAGE_SLOTS; i++) {
     clear(&pool->images[i]);
   }
+#ifdef __EMSCRIPTEN__
+  web_pool = NULL;
+#else
   zx_image_provider_close(pool->runtime, pool);
+#endif
   free(pool);
 }
 
@@ -209,7 +282,12 @@ static Image *reserve(ImagePool *pool, size_t size, int edge) {
       thumbnails += image->edge != 0;
     }
   }
-  if (!slot || pool->next == ZX_IMAGE_SPAN - 1 || size > POOL_BYTES - used ||
+#ifdef __EMSCRIPTEN__
+  const int last = INT_MAX;
+#else
+  const int last = ZX_IMAGE_SPAN - 1;
+#endif
+  if (!slot || pool->next == last || size > POOL_BYTES - used ||
       (edge == 0 && originals) || (edge != 0 && thumbnails == IMAGE_SLOTS - 1)) {
     return NULL;
   }
@@ -218,11 +296,16 @@ static Image *reserve(ImagePool *pool, size_t size, int edge) {
 
 static ZxValue call(ZxRuntime *runtime, void *state, ZxValue input) {
   ImagePool *pool = state;
-  if (input.type != ZX_STRING || input.heap->length > PART * 2 + 256) {
+  if (input.type != ZX_STRING || input.heap->length > REQUEST_UNITS) {
     return zx_utf8(runtime, "{\"error\":\"request\"}");
   }
   ZxValue parsed = zx_json_parse(runtime, input, 1),
           q = field(runtime, parsed, "value");
+#ifdef __EMSCRIPTEN__
+  if (!zx_truth(field(runtime, parsed, "ok"))) {
+    return zx_utf8(runtime, "{\"error\":\"request\"}");
+  }
+#endif
   ZxValue op = field(runtime, q, "op");
   if (text(op, "begin")) {
     const char *mime = mime_type(field(runtime, q, "mime"));
@@ -242,6 +325,9 @@ static ZxValue call(ZxRuntime *runtime, void *state, ZxValue input) {
     if (!image) {
       return zx_utf8(runtime, "{\"error\":\"busy\"}");
     }
+#ifdef __EMSCRIPTEN__
+    int id = ++pool->next;
+#endif
     image->bytes = OPENSSL_malloc(size + TAG);
     if (!image->bytes) {
       return zx_utf8(runtime, "{\"error\":\"memory\"}");
@@ -249,7 +335,11 @@ static ZxValue call(ZxRuntime *runtime, void *state, ZxValue input) {
     image->size = size;
     image->mime = mime;
     image->sealed = sealed;
+#ifdef __EMSCRIPTEN__
+    image->id = id;
+#else
     image->id = pool->base + ++pool->next;
+#endif
     image->edge = (int)edge;
     memcpy(image->hash, hash, sizeof hash);
     char answer[60];
@@ -307,6 +397,10 @@ static ZxValue call(ZxRuntime *runtime, void *state, ZxValue input) {
     if (type && (image->mime == generic_mime || !strcmp(image->mime, type))) {
       image->mime = type;
       image->ready = 1;
+#ifdef __EMSCRIPTEN__
+      zx_graphics_adapter_decode(image->id, type, image->bytes, image->size);
+      clear_bytes(image);
+#endif
       return zx_utf8(runtime, "{\"ready\":false}");
     }
   }
@@ -314,6 +408,46 @@ static ZxValue call(ZxRuntime *runtime, void *state, ZxValue input) {
   return zx_utf8(runtime, "{\"error\":\"content\"}");
 }
 
+#ifdef __EMSCRIPTEN__
+static ptrdiff_t web_call(void *state, ptrdiff_t length, const uint16_t **output) {
+  (void)state;
+  ImagePool *pool = web_pool;
+  if (!pool) {
+    static const char16_t unavailable[] = u"{\"error\":\"unavailable\"}";
+    *output = unavailable;
+    return sizeof unavailable / sizeof *unavailable - 1;
+  }
+  if (length <= 0 || length > REQUEST_UNITS) {
+    static const char16_t request_error[] = u"{\"error\":\"request\"}";
+    *output = request_error;
+    return sizeof request_error / sizeof *request_error - 1;
+  }
+  uint16_t *units = malloc((size_t)length * sizeof *units);
+  if (!units) {
+    zx_error("cannot allocate image request");
+  }
+  ZxRuntime codec = {0};
+  zx_web_request_units(0, (size_t)length, units);
+  ZxValue input = zx_string(&codec, units, (size_t)length);
+  free(units);
+  ZxValue reply = call(&codec, pool, input);
+  size_t size = reply.heap->length;
+  memcpy(pool->reply, reply.heap->text, size * sizeof *pool->reply);
+  zx_dispose(&codec);
+  *output = pool->reply;
+  return (ptrdiff_t)size;
+}
+
+void zx_graphics_web_register(ZxRuntime *runtime, void *platform) {
+  (void)runtime;
+  (void)platform;
+  web_pool = calloc(1, sizeof *web_pool);
+  if (!web_pool) {
+    zx_error("cannot allocate sealed image state");
+  }
+  zx_web_register_service("graphics", web_call, dispose, NULL);
+}
+#else
 void zx_graphics_prepare(ZxRuntime *runtime, void *platform) {
   (void)platform;
   ImagePool *pool = calloc(1, sizeof *pool);
@@ -324,3 +458,4 @@ void zx_graphics_prepare(ZxRuntime *runtime, void *platform) {
   pool->base = zx_image_provider(runtime, load, result, pool);
   zx_register_service(runtime, "graphics", call, pool, dispose);
 }
+#endif

@@ -1,4 +1,6 @@
 {
   "register": "zx_graphics_register",
-  "sources": ["client.c"]
+  "native": {"sources": ["client.c"]},
+  "android": {"sources": ["client.c"]},
+  "web": {"sources": ["client.c"], "packages": ["openssl"]}
 }
