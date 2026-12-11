@@ -18,7 +18,10 @@ does not claim a complete SVG implementation.
 
 ## Private image sources
 
-`image.ts` supplies a temporary `ImageHandle` for an `<img>` element.
+`image.ts` supplies a temporary `ImageHandle` for an `<img>` element. Its C99
+client compiles to portable ZX and uses the `graphics` host service for image
+storage, authentication and platform decoding. The browser service uses WebAssembly
+for OpenSSL and `createImageBitmap` for decoding.
 Start with an expected byte length, SHA-256 digest and media type. Use
 `application/octet-stream` for a historical record without a declared type.
 The default `sealed` encoding takes ChaCha20-Poly1305 chunks with their

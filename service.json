@@ -3,6 +3,10 @@
   "ui": true,
   "native": {"sources": ["sealed.c"], "packages": ["libcrypto >= 3.0.0"]},
   "android": {"sources": ["sealed.c"], "packages": ["libcrypto >= 3.0.0"]},
-  "web": {"sources": ["sealed.c"], "adapter": "web-adapter.js", "register": "zx_graphics_web_register"},
-  "webNatives": ["graphics"]
+  "web": {
+    "sources": ["sealed.c"],
+    "adapter": "web-adapter.js",
+    "register": "zx_graphics_web_register",
+    "packages": ["openssl"]
+  }
 }

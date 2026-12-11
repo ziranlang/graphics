@@ -5,10 +5,13 @@
 #include <stdint.h>
 #include <string.h>
 
+typedef const unsigned char *(*ZxPhotoRead)(void *context, size_t offset,
+                                            size_t length);
+
 typedef struct {
   size_t size;
   const unsigned char *bytes;
-  const unsigned char *(*read)(void *context, size_t offset, size_t length);
+  ZxPhotoRead read;
   void *context;
 } ZxPhotoInput;
 
@@ -31,12 +34,22 @@ static uint32_t zx_photo_u32_le(const unsigned char *bytes) {
          ((uint32_t)bytes[1] << 8) | bytes[0];
 }
 
+static int zx_photo_matches(const unsigned char *bytes, const char *signature,
+                            size_t length) {
+  for (size_t i = 0; i < length; i++) {
+    if (bytes[i] != (unsigned char)signature[i]) {
+      return 0;
+    }
+  }
+  return 1;
+}
+
 static int zx_photo_avif_brand(const unsigned char *bytes) {
-  return memcmp(bytes, "avif", 4) == 0 || memcmp(bytes, "avis", 4) == 0;
+  return zx_photo_matches(bytes, "avif", 4) || zx_photo_matches(bytes, "avis", 4);
 }
 
 static int zx_photo_is_avif(const ZxPhotoInput *input, const unsigned char *header) {
-  if (input->size < 16 || memcmp(header + 4, "ftyp", 4) != 0) {
+  if (input->size < 16 || !zx_photo_matches(header + 4, "ftyp", 4)) {
     return 0;
   }
   uint64_t box_size = zx_photo_u32_be(header);
@@ -66,8 +79,8 @@ static int zx_photo_is_avif(const ZxPhotoInput *input, const unsigned char *head
 }
 
 static int zx_photo_is_webp(const ZxPhotoInput *input, const unsigned char *header) {
-  if (input->size < 20 || memcmp(header, "RIFF", 4) != 0 ||
-      memcmp(header + 8, "WEBP", 4) != 0) {
+  if (input->size < 20 || !zx_photo_matches(header, "RIFF", 4) ||
+      !zx_photo_matches(header + 8, "WEBP", 4)) {
     return 0;
   }
   uint32_t riff_size = zx_photo_u32_le(header + 4);
@@ -86,8 +99,8 @@ static int zx_photo_is_webp(const ZxPhotoInput *input, const unsigned char *head
     if (padded_size > end - offset - 8) {
       return 0;
     }
-    if (memcmp(chunk, "VP8 ", 4) == 0 || memcmp(chunk, "VP8L", 4) == 0 ||
-        memcmp(chunk, "VP8X", 4) == 0) {
+    if (zx_photo_matches(chunk, "VP8 ", 4) || zx_photo_matches(chunk, "VP8L", 4) ||
+        zx_photo_matches(chunk, "VP8X", 4)) {
       return chunk_size != 0;
     }
     offset += 8 + (size_t)padded_size;
@@ -108,14 +121,14 @@ static const char *zx_photo_type_from(const ZxPhotoInput *input) {
     return NULL;
   }
   memcpy(header, start, header_size);
-  if (size >= 8 && memcmp(header, "\x89PNG\r\n\x1a\n", 8) == 0) {
+  if (size >= 8 && zx_photo_matches(header, "\x89PNG\r\n\x1a\n", 8)) {
     return "image/png";
   }
-  if (size >= 3 && memcmp(header, "\xff\xd8\xff", 3) == 0) {
+  if (size >= 3 && zx_photo_matches(header, "\xff\xd8\xff", 3)) {
     return "image/jpeg";
   }
-  if (size >= 6 &&
-      (memcmp(header, "GIF87a", 6) == 0 || memcmp(header, "GIF89a", 6) == 0)) {
+  if (size >= 6 && (zx_photo_matches(header, "GIF87a", 6) ||
+                    zx_photo_matches(header, "GIF89a", 6))) {
     return "image/gif";
   }
   if (zx_photo_is_webp(input, header)) {
