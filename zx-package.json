@@ -1,6 +1,7 @@
 {
   "format": 1,
   "name": "ziran/graphics",
+  "license": "BSD-3-Clause",
   "description": "Draw vector graphics and SVG shapes on screen.",
   "entries": {
     "image": {
@@ -21,6 +22,7 @@
     ]
   },
   "assets": [
+    "LICENSE",
     "audit/README.md",
     "audit/report.json"
   ]
