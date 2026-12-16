@@ -142,4 +142,49 @@ static inline const char *zx_photo_type(const unsigned char *bytes, size_t size)
   return bytes ? zx_photo_type_from(&input) : NULL;
 }
 
+/* SVG is an image format, but not a photo format. As with raster signatures,
+ * this identifies the format; the platform decoder validates its contents. */
+static inline const char *zx_image_type(const unsigned char *bytes, size_t size) {
+  const char *photo = zx_photo_type(bytes, size);
+  if (photo || !bytes) {
+    return photo;
+  }
+  size_t at = size >= 3 && !memcmp(bytes, "\xef\xbb\xbf", 3) ? 3 : 0;
+  for (;;) {
+    while (at < size && (bytes[at] == ' ' || bytes[at] == '\t' || bytes[at] == '\r' ||
+                         bytes[at] == '\n')) {
+      at++;
+    }
+    if (size - at >= 5 && !memcmp(bytes + at, "<?xml", 5)) {
+      at += 5;
+      while (size - at >= 2 && memcmp(bytes + at, "?>", 2)) {
+        at++;
+      }
+      if (size - at < 2) {
+        return NULL;
+      }
+      at += 2;
+    } else if (size - at >= 4 && !memcmp(bytes + at, "<!--", 4)) {
+      at += 4;
+      while (size - at >= 3 && memcmp(bytes + at, "-->", 3)) {
+        at++;
+      }
+      if (size - at < 3) {
+        return NULL;
+      }
+      at += 3;
+    } else {
+      break;
+    }
+  }
+  if (size - at >= 5 && !memcmp(bytes + at, "<svg", 4)) {
+    unsigned char next = bytes[at + 4];
+    if (next == ' ' || next == '\t' || next == '\r' || next == '\n' || next == '>' ||
+        next == '/') {
+      return "image/svg+xml";
+    }
+  }
+  return NULL;
+}
+
 #endif

@@ -5,10 +5,29 @@ addToLibrary({
       let bitmap;
       try {
         // Blob owns a copy before the C service clears the source buffer.
-        const blob = new Blob([HEAPU8.subarray(bytes, bytes + length)], {
-          type: UTF8ToString(mime)
-        });
-        bitmap = await createImageBitmap(blob);
+        const type = UTF8ToString(mime);
+        const blob = new Blob([HEAPU8.subarray(bytes, bytes + length)], { type });
+        if (type === "image/svg+xml") {
+          // SVG uses the browser's image decoder before bitmap creation.
+          // Chromium does not decode SVG Blob inputs to createImageBitmap.
+          const url = URL.createObjectURL(blob);
+          try {
+            const image = new Image();
+            image.src = url;
+            await image.decode();
+            if (
+              _zx_graphics_web_dimensions(id, image.naturalWidth, image.naturalHeight) <
+              0
+            ) {
+              return;
+            }
+            bitmap = await createImageBitmap(image);
+          } finally {
+            URL.revokeObjectURL(url);
+          }
+        } else {
+          bitmap = await createImageBitmap(blob);
+        }
         const resize = _zx_graphics_web_dimensions(id, bitmap.width, bitmap.height);
         if (resize < 0) {
           return;

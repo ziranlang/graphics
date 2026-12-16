@@ -101,7 +101,8 @@ static int hex(ZxValue value, unsigned char *bytes, size_t length) {
 
 static const char *mime_type(ZxValue value) {
   static const char *const allowed[] = {"image/png", "image/jpeg", "image/webp",
-                                        "image/gif", "image/avif", generic_mime};
+                                        "image/gif", "image/avif", "image/svg+xml",
+                                        generic_mime};
   for (size_t i = 0; i < sizeof allowed / sizeof *allowed; i++) {
     if (text(value, allowed[i])) {
       return allowed[i];
@@ -393,7 +394,7 @@ static ZxValue call(ZxRuntime *runtime, void *state, ZxValue input) {
   }
   if (text(op, "finish") && !image->chunk && image->written == image->size &&
       digest(image->bytes, image->size, image->hash)) {
-    const char *type = zx_photo_type(image->bytes, image->size);
+    const char *type = zx_image_type(image->bytes, image->size);
     if (type && (image->mime == generic_mime || !strcmp(image->mime, type))) {
       image->mime = type;
       image->ready = 1;

@@ -30,7 +30,7 @@ defined by the stored format and needs a key unique to that chunk. The
 `record` encoding takes hex from previously authenticated account records.
 
 Both encodings verify the entire image digest and its format signature before
-providing bytes to the platform decoder. PNG, JPEG, WebP, GIF and AVIF are
+providing bytes to the platform decoder. PNG, JPEG, WebP, GIF, AVIF and SVG are
 recognized. Actual decoding depends on the operating system's image codecs.
 Use `pollImage` to observe `pending`, `ready` or `failed`. A native decoder
 reports its result after the handle is passed to a visible `<img>`. Call
