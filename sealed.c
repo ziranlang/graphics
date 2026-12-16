@@ -269,9 +269,8 @@ static int start_chunk(ZxRuntime *runtime, Image *image, ZxValue q) {
   return 1;
 }
 
-static Image *reserve(ImagePool *pool, size_t size, int edge) {
+static Image *reserve(ImagePool *pool, size_t size) {
   size_t used = 0;
-  int originals = 0, thumbnails = 0;
   Image *slot = NULL;
   for (int i = 0; i < IMAGE_SLOTS; i++) {
     Image *image = &pool->images[i];
@@ -279,8 +278,6 @@ static Image *reserve(ImagePool *pool, size_t size, int edge) {
       slot = image;
     } else {
       used += image->size;
-      originals += image->edge == 0;
-      thumbnails += image->edge != 0;
     }
   }
 #ifdef __EMSCRIPTEN__
@@ -288,8 +285,7 @@ static Image *reserve(ImagePool *pool, size_t size, int edge) {
 #else
   const int last = ZX_IMAGE_SPAN - 1;
 #endif
-  if (!slot || pool->next == last || size > POOL_BYTES - used ||
-      (edge == 0 && originals) || (edge != 0 && thumbnails == IMAGE_SLOTS - 1)) {
+  if (!slot || pool->next == last || size > POOL_BYTES - used) {
     return NULL;
   }
   return slot;
@@ -322,7 +318,7 @@ static ZxValue call(ZxRuntime *runtime, void *state, ZxValue input) {
         !hex(field(runtime, q, "hash"), hash, HASH)) {
       return zx_utf8(runtime, "{\"error\":\"request\"}");
     }
-    Image *image = reserve(pool, size, (int)edge);
+    Image *image = reserve(pool, size);
     if (!image) {
       return zx_utf8(runtime, "{\"error\":\"busy\"}");
     }
