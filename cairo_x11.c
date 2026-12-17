@@ -1,5 +1,5 @@
 /* SVG painter: linked only by a host that opts into Cairo. */
-#include <cairo/cairo-xlib.h>
+#include <cairo/cairo.h>
 #include <math.h>
 #include "../../src/ui/svg.h"
 #include "../../src/platform/x11/svg.h"
@@ -9,14 +9,7 @@ static void source(cairo_t *cr, uint32_t color) {
                         (color & 255) / 255.0, (color >> 24) / 255.0);
 }
 
-static void draw(Display *display, Drawable window, const AppImage *image, int width,
-                 int height, const AppClip *clip) {
-  cairo_surface_t *surface = cairo_xlib_surface_create(
-      display, window, DefaultVisual(display, DefaultScreen(display)), width, height);
-  cairo_t *cr = cairo_create(surface);
-  cairo_rectangle(cr, clip->x, clip->y, clip->w, clip->h);
-  cairo_clip(cr);
-  cairo_translate(cr, image->x, image->y);
+static int draw(cairo_t *cr, const AppImage *image) {
   cairo_rectangle(cr, 0, 0, image->w, image->h);
   cairo_clip(cr);
   for (size_t i = 0; i < image->svg->count; i++) {
@@ -59,8 +52,7 @@ static void draw(Display *display, Drawable window, const AppImage *image, int w
       cairo_stroke(cr);
     }
   }
-  cairo_destroy(cr);
-  cairo_surface_destroy(surface);
+  return cairo_status(cr) == CAIRO_STATUS_SUCCESS;
 }
 
 void x11_svg_prepare(void) {
