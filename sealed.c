@@ -1,5 +1,5 @@
 #include "signature.h"
-#include "zx/json.h"
+#include "../json/host.h"
 #ifdef __EMSCRIPTEN__
 #include "platform/web/service.h"
 #include <emscripten.h>
@@ -296,10 +296,10 @@ static ZxValue call(ZxRuntime *runtime, void *state, ZxValue input) {
   if (input.type != ZX_STRING || input.heap->length > REQUEST_UNITS) {
     return zx_utf8(runtime, "{\"error\":\"request\"}");
   }
-  ZxValue parsed = zx_json_parse(runtime, input, 1),
-          q = field(runtime, parsed, "value");
+  ZiranJsonHostResult parsed = ziran_json_host_read(runtime, input);
+  ZxValue q = parsed.value;
 #ifdef __EMSCRIPTEN__
-  if (!zx_truth(field(runtime, parsed, "ok"))) {
+  if (parsed.error) {
     return zx_utf8(runtime, "{\"error\":\"request\"}");
   }
 #endif
