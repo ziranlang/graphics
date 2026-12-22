@@ -11,6 +11,7 @@
 #include <math.h>
 #include <openssl/crypto.h>
 #include <openssl/evp.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -254,6 +255,20 @@ static Image *reserve(ImagePool *pool, size_t size) {
   return slot;
 }
 
+/* The file has to hold exactly the announced picture; finishing checks its hash. */
+static int read_file(ZxRuntime *runtime, Image *image, ZxValue path) {
+  char *name = zx_to_utf8(runtime, path);
+  FILE *file = fopen(name, "rb");
+  free(name);
+  if (!file) {
+    return 0;
+  }
+  image->written = fread(image->bytes, 1, image->size, file);
+  int whole = image->written == image->size && fgetc(file) == EOF;
+  fclose(file);
+  return whole;
+}
+
 static ZxValue call(ZxRuntime *runtime, void *state, ZxValue input) {
   ImagePool *pool = state;
   if (input.type != ZX_STRING || input.heap->length > REQUEST_UNITS) {
@@ -342,6 +357,12 @@ static ZxValue call(ZxRuntime *runtime, void *state, ZxValue input) {
       if (hex(bytes, out, size)) {
         return zx_utf8(runtime, "{}");
       }
+    }
+  }
+  if (!image->sealed && !image->written && text(op, "file")) {
+    ZxValue path = field(runtime, q, "path");
+    if (path.type == ZX_STRING && read_file(runtime, image, path)) {
+      return zx_utf8(runtime, "{}");
     }
   }
   if (text(op, "finish") && !image->chunk && image->written == image->size &&

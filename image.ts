@@ -2,6 +2,7 @@ import type { ImageHandle } from "ziran";
 import { service } from "ziran";
 import { encodeHex } from "../bytes/hex";
 import {
+  zx_graphics_append_file,
   zx_graphics_append_image,
   zx_graphics_append_record,
   zx_graphics_begin_chunk,
@@ -46,6 +47,11 @@ const record = zx_graphics_append_record as (
   image: ImageHandle,
   bytes: string
 ) => boolean;
+const file = zx_graphics_append_file as (
+  host: Transport,
+  image: ImageHandle,
+  path: string
+) => boolean;
 const finish = zx_graphics_finish_image as (
   host: Transport,
   image: ImageHandle
@@ -79,6 +85,12 @@ export function appendImage(image: ImageHandle, bytes: number[]): boolean {
 
 export function appendRecordImage(image: ImageHandle, bytes: string): boolean {
   return record(host, image, bytes);
+}
+
+/** Reads a whole picture from the app's own files, in place of its parts. The image has
+ * to be begun with the encoding `record`. */
+export function appendImageFile(image: ImageHandle, path: string): boolean {
+  return file(host, image, path);
 }
 
 export function finishImage(image: ImageHandle): boolean {

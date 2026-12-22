@@ -28,6 +28,8 @@ The default `sealed` encoding takes ChaCha20-Poly1305 chunks with their
 ciphertext addresses, keys and associated data. Each chunk uses the zero nonce
 defined by the stored format and needs a key unique to that chunk. The
 `record` encoding takes hex from previously authenticated account records.
+`appendImageFile(image, path)` reads a whole picture from the app's own files
+instead; it has to be exactly as long as announced.
 
 Both encodings verify the entire image digest and its format signature before
 providing bytes to the platform decoder. PNG, JPEG, WebP, GIF, AVIF and SVG are

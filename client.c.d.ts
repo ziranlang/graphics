@@ -26,6 +26,12 @@ export function zx_graphics_append_record(
   bytes: unknown
 ): unknown;
 
+export function zx_graphics_append_file(
+  transport: unknown,
+  image: unknown,
+  path: unknown
+): unknown;
+
 export function zx_graphics_finish_image(transport: unknown, image: unknown): unknown;
 
 export function zx_graphics_poll_image(transport: unknown, image: unknown): unknown;

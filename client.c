@@ -90,6 +90,14 @@ zx_value zx_graphics_append_record(zx_value transport, zx_value image, zx_value 
   return send_bytes(transport, image, "record", bytes);
 }
 
+zx_value zx_graphics_append_file(zx_value transport, zx_value image, zx_value path) {
+  const char *names[] = {"id", "path"};
+  zx_value values[] = {field(image, "__ziranImage"), path};
+  return zxv_boolean(
+      zxv_is_string(path) && zxv_length(path) > 0 && zxv_length(path) <= 4096 &&
+      !zxv_equal(call(transport, "file", names, values, 2), zxv_undefined()));
+}
+
 static zx_value image_command(zx_value transport, zx_value image, const char *op) {
   const char *names[] = {"id"};
   zx_value id = field(image, "__ziranImage");
