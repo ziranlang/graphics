@@ -22,7 +22,9 @@ enum {
   LIMIT = 64 * 1024 * 1024,
   POOL_BYTES = 96 * 1024 * 1024,
   THUMBNAIL_EDGE = 512,
-  IMAGE_SLOTS = 7,
+  GENERAL_SLOTS = 7,
+  SMALL_SLOTS = 128,
+  IMAGE_SLOTS = GENERAL_SLOTS + SMALL_SLOTS,
   SEALED = 16777216 + TAG,
   REQUEST_UNITS = PART * 2 + 256
 };
@@ -238,13 +240,18 @@ static int start_chunk(ZxRuntime *runtime, Image *image, ZxValue q) {
   return 1;
 }
 
-static Image *reserve(ImagePool *pool, size_t size) {
+static Image *reserve(ImagePool *pool, size_t size, size_t edge) {
+  /* Keep the general slots available while a scrolling list holds thumbnails.
+   * All slots share the same encoded byte budget. */
+  int small = edge && edge <= 128 && size <= 128 * 1024;
   size_t used = 0;
   Image *slot = NULL;
   for (int i = 0; i < IMAGE_SLOTS; i++) {
     Image *image = &pool->images[i];
     if (!image->id) {
-      slot = image;
+      if (i < GENERAL_SLOTS || small) {
+        slot = image;
+      }
     } else {
       used += image->size;
     }
@@ -296,7 +303,7 @@ static ZxValue call(ZxRuntime *runtime, void *state, ZxValue input) {
         !hex(field(runtime, q, "hash"), hash, HASH)) {
       return zx_utf8(runtime, "{\"error\":\"request\"}");
     }
-    Image *image = reserve(pool, size);
+    Image *image = reserve(pool, size, edge);
     if (!image) {
       return zx_utf8(runtime, "{\"error\":\"busy\"}");
     }

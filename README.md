@@ -39,7 +39,9 @@ reports its result after the handle is passed to a visible `<img>`. Call
 `cancelImage` when the view closes or its account changes.
 
 An optional `edge` in `beginImage` requests a thumbnail with that maximum
-dimension in pixels. The pool accepts up to seven image handles per runtime,
-including multiple originals and thumbnails. Encoded reservations are bounded to 96 MiB across the pool and
+dimension in pixels. The pool has seven general handles per runtime and 128 additional slots for
+thumbnails requesting at most 128 pixels and containing at most 128 KiB of
+encoded data each. Small images use those additional slots first. Encoded
+reservations are bounded to 96 MiB across the pool and
 64 MiB per handle. Thumbnails retain aspect ratio and use the same integrity
 checks as originals.
