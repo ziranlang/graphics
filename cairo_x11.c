@@ -4,7 +4,20 @@
 #include "../../src/ui/svg.h"
 #include "../../src/platform/x11/svg.h"
 
-static void source(cairo_t *cr, uint32_t color) {
+static void source(cairo_t *cr, uint32_t color, const SvgGradient *g) {
+  if (g) {
+    cairo_pattern_t *pattern = cairo_pattern_create_linear(g->x1, g->y1, g->x2, g->y2);
+    cairo_pattern_set_extend(pattern, CAIRO_EXTEND_PAD);
+    for (size_t i = 0; i < g->count; i++) {
+      uint32_t c = g->stops[i].color;
+      cairo_pattern_add_color_stop_rgba(
+          pattern, g->stops[i].offset, ((c >> 16) & 255) / 255.,
+          ((c >> 8) & 255) / 255., (c & 255) / 255., (c >> 24) / 255.);
+    }
+    cairo_set_source(cr, pattern);
+    cairo_pattern_destroy(pattern);
+    return;
+  }
   cairo_set_source_rgba(cr, ((color >> 16) & 255) / 255.0, ((color >> 8) & 255) / 255.0,
                         (color & 255) / 255.0, (color >> 24) / 255.0);
 }
@@ -35,12 +48,12 @@ static int draw(cairo_t *cr, const AppImage *image) {
         cairo_close_path(cr);
       }
     }
-    if (p->fill >> 24) {
-      source(cr, p->fill);
+    if (p->fill_gradient || p->fill >> 24) {
+      source(cr, p->fill, p->fill_gradient);
       cairo_fill_preserve(cr);
     }
-    if ((p->stroke >> 24) && p->stroke_width > 0) {
-      source(cr, p->stroke);
+    if ((p->stroke_gradient || p->stroke >> 24) && p->stroke_width > 0) {
+      source(cr, p->stroke, p->stroke_gradient);
       cairo_set_line_width(cr, p->stroke_width);
       cairo_set_miter_limit(cr, 4);
       cairo_set_line_cap(cr, p->cap == 1   ? CAIRO_LINE_CAP_ROUND
