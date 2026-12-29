@@ -22,6 +22,7 @@ enum {
   LIMIT = 64 * 1024 * 1024,
   POOL_BYTES = 96 * 1024 * 1024,
   THUMBNAIL_EDGE = 512,
+  SMALL_EDGE = 384,
   GENERAL_SLOTS = 7,
   SMALL_SLOTS = 128,
   IMAGE_SLOTS = GENERAL_SLOTS + SMALL_SLOTS,
@@ -243,7 +244,7 @@ static int start_chunk(ZxRuntime *runtime, Image *image, ZxValue q) {
 static Image *reserve(ImagePool *pool, size_t size, size_t edge) {
   /* Keep the general slots available while a scrolling list holds thumbnails.
    * All slots share the same encoded byte budget. */
-  int small = edge && edge <= 128 && size <= 128 * 1024;
+  int small = edge && edge <= SMALL_EDGE && size <= 128 * 1024;
   size_t used = 0;
   Image *slot = NULL;
   for (int i = 0; i < IMAGE_SLOTS; i++) {
