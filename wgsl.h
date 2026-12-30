@@ -25,7 +25,7 @@ typedef struct {
 } zs_w_symbol;
 
 typedef struct {
-  int kind, element, size;
+  int kind, element, size, footprint;
 } zs_w_composite;
 
 typedef struct {
@@ -60,7 +60,8 @@ enum {
   zs_w_alias,
   zs_w_array,
   zs_w_ptr,
-  zs_w_atomic
+  zs_w_atomic,
+  zs_w_buffer
 };
 
 static int zs_w_fail(zs_w_parser *p, const char *msg) {
@@ -445,6 +446,19 @@ static int zs_w_type(zs_w_parser *p, int infer) {
     if (mat) {
       r += (s[5] - '0') * 10;
     }
+  } else if (zs_w_eq(p, i, "buffer")) {
+    int size = 0;
+    if (zs_w_take(p, "<")) {
+      int count = zs_w_constant_expr(p, 9, 2);
+      if ((count != zs_w_i32 && count != zs_w_u32 && count != zs_w_int) ||
+          (p->known && (p->value <= 0 || p->value > 2147483647))) {
+        return zs_w_fail(p, "expected positive buffer size");
+      }
+      size = p->known ? (int)p->value : -1;
+      zs_w_take(p, ",");
+      zs_w_need(p, ">");
+    }
+    r = zs_w_make(p, zs_w_buffer, 0, size);
   } else if (zs_w_in(p, i, "array binding_array ptr atomic")) {
     int kind = zs_w_eq(p, i, "ptr")      ? zs_w_ptr
                : zs_w_eq(p, i, "atomic") ? zs_w_atomic
@@ -791,6 +805,77 @@ static int zs_w_builtin(zs_w_parser *p, int i, int n, int a, int b, int c) {
   return r;
 }
 
+/* A view may contain only host-shareable values. Classify a runtime-sized
+ * array (including a structure's final member) separately from fixed data. */
+static int zs_w_footprint(zs_w_parser *p, int type, int depth) {
+  if (depth > 96) {
+    return 0;
+  }
+  if (type <= zs_w_base) {
+    return type > 0 && type < zs_w_resource && type % 10 != zs_w_bool;
+  }
+  zs_w_composite *t = &p->types[type - zs_w_base];
+  if (t->kind == zs_w_array) {
+    if (zs_w_footprint(p, t->element, depth + 1) != 1) {
+      return 0;
+    }
+    return t->size ? 1 : 2;
+  }
+  if (t->kind != zs_w_struct) {
+    return 0;
+  }
+  /* A struct may reuse the same nested type in many fields. */
+  if (t->footprint) {
+    return t->footprint;
+  }
+  zs_w_symbol *v = &p->symbols[t->element];
+  int result = 1;
+  for (int j = 0; j < v->count; ++j) {
+    if (result != 1) {
+      return 0;
+    }
+    result = zs_w_footprint(p, p->fields[v->first + j].type, depth + 1);
+  }
+  t->footprint = result;
+  return result;
+}
+
+static int zs_w_buffer_call(zs_w_parser *p, int name) {
+  int length = zs_w_eq(p, name, "bufferLength");
+  int array = zs_w_eq(p, name, "bufferArrayView");
+  int type = 0;
+  if (!length) {
+    zs_w_need(p, "<");
+    type = zs_w_type(p, 0);
+    zs_w_need(p, ">");
+    int footprint = zs_w_footprint(p, type, 0);
+    if (!footprint || (array && footprint != 2)) {
+      return zs_w_fail(p, "invalid buffer view store type");
+    }
+  }
+  zs_w_need(p, "(");
+  int ptr = zs_w_expr(p, 1);
+  if (ptr <= zs_w_base || p->types[ptr - zs_w_base].kind != zs_w_ptr) {
+    return zs_w_fail(p, "expected buffer pointer");
+  }
+  int el = p->types[ptr - zs_w_base].element;
+  if (el <= zs_w_base || p->types[el - zs_w_base].kind != zs_w_buffer) {
+    return zs_w_fail(p, "expected buffer pointer");
+  }
+  for (int k = 0; k < (length ? 0 : array ? 2 : 1); ++k) {
+    zs_w_need(p, ",");
+    int arg = zs_w_expr(p, 1);
+    if ((arg != zs_w_i32 && arg != zs_w_u32 && arg != zs_w_int) ||
+        (p->known && p->value < 0)) {
+      return zs_w_fail(p, "expected nonnegative byte count");
+    }
+  }
+  zs_w_take(p, ",");
+  zs_w_need(p, ")");
+  p->known = 0;
+  return length ? zs_w_u32 : zs_w_make(p, zs_w_ptr, type, 0);
+}
+
 static int zs_w_call(zs_w_parser *p, int i, int type, int fn) {
   zs_w_symbol *v = &p->symbols[fn];
   int n = 0, a = 0, b = 0, c = 0, width = 0;
@@ -941,7 +1026,10 @@ static int zs_w_primary(zs_w_parser *p) {
     int j = zs_w_lookup(p, i);
     zs_w_symbol *v = &p->symbols[j];
     const char *s = p->tokens[i].s;
-    if (zs_w_take(p, "bitcast")) {
+    if (!j && zs_w_in(p, i, "bufferView bufferArrayView bufferLength")) {
+      p->i++;
+      t = zs_w_buffer_call(p, i);
+    } else if (zs_w_take(p, "bitcast")) {
       zs_w_need(p, "<");
       t = zs_w_type(p, 0);
       zs_w_need(p, ">");
@@ -1301,6 +1389,10 @@ static void zs_w_decl(zs_w_parser *p, zs_w_attr *a) {
   }
   if (type > 1000) {
     zs_w_composite *t = &p->types[type - 1000];
+    if (t->kind == zs_w_buffer && (!zs_w_in(p, space, "storage uniform workgroup") ||
+                                   (!t->size && !zs_w_eq(p, space, "storage")))) {
+      zs_w_fail(p, "invalid buffer address space");
+    }
     if (t->kind == zs_w_atomic &&
         (!zs_w_in(p, space, "storage workgroup") || !mutable)) {
       zs_w_fail(p, "atomic requires writable storage or workgroup memory");

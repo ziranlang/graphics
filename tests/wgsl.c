@@ -13,6 +13,22 @@ static int check(const char *s, const char *stage, const char *entry, int expect
 int main(void) {
   int failures = 0;
   failures +=
+      check("@group(0) @binding(0) var<storage,read> a:buffer; @compute "
+            "@workgroup_size(1) fn main(){let n:u32=bufferLength(&a);let "
+            "p=bufferView<u32>(&a,0u);let v=bufferArrayView<array<u32>>(&a,0u,n);}",
+            "compute", "main", 1);
+  failures +=
+      check("var<workgroup> a:buffer<16>; fn f(){let p=bufferView<vec4f>(&a,0u);}", "",
+            "", 1);
+  failures += check(
+      "var<workgroup> a:buffer<16>; fn f(){let p=bufferView<bool>(&a,0u);}", "", "", 0);
+  failures += check(
+      "var<workgroup> a:buffer<16>; fn f(){let p=bufferView<u32>(&a,-1);}", "", "", 0);
+  failures +=
+      check("var<workgroup> a:buffer<16>; fn f(){let p=bufferArrayView<u32>(&a,0,4);}",
+            "", "", 0);
+  failures += check("fn f(){var x:u32;let n=bufferLength(&x);}", "", "", 0);
+  failures +=
       check("enable f16, subgroups; requires pointer_composite_access;", "", "", 1);
   failures += check("enable unknown;", "", "", 0);
   failures += check("requires unknown;", "", "", 0);
