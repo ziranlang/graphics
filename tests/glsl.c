@@ -62,6 +62,19 @@ int main(void) {
   failures += check("void main(){float x=1e;}", "vertex", 0);
   failures += check("void main(){float x=sin(1.,2.);}", "vertex", 0);
   failures += check("void main(){const int x=1;x++;}", "fragment", 0);
+  failures += check("void main(){mat3x2 m=transpose(mat2x3(1.));}", "vertex", 1);
+  failures +=
+      check("void main(){mat3x2 m=outerProduct(vec2(1.),vec3(1.));}", "vertex", 1);
+  failures += check("void main(){float x=determinant(mat3x2(1.));}", "vertex", 0);
+  failures += check("void main(){float x=sin(true);}", "vertex", 0);
+  failures +=
+      check("void main(){uint x=packHalf2x16(vec2(1.));vec2 v=unpackHalf2x16(x);}",
+            "vertex", 1);
+  failures += check("void main(){uint x=bitfieldInsert(1u,2u,0,1);}", "vertex", 1);
+  failures += check("void main(){uint x=uaddCarry(1u,2u,3u);}", "vertex", 0);
+  failures +=
+      check("void main(){int e;float x=frexp(1.,e);float y=ldexp(x,e);}", "vertex", 1);
+  failures += check("void main(){float x=modf(1.,1.);}", "vertex", 0);
   char tiny[2];
   if (zs_glsl("\n@", "", "", tiny, 2) || tiny[0] != '2' || tiny[1]) {
     failures++;

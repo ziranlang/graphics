@@ -428,13 +428,15 @@ static inline int zs_g_variable(zs_g_parser *p, int n) {
 static inline int zs_g_expr(zs_g_parser *p, int min);
 
 static inline int zs_g_call(zs_g_parser *p, int n, int t) {
-  int args[32], count = 0, total = 0, last = 0, i, k;
+  int args[32] = {0}, writable[32] = {0}, count = 0, total = 0, last = 0, i, k;
   if (!zs_g_take(p, ")")) {
     do {
       if (count == 32) {
         return zs_g_fail(p, "argument limit exceeded");
       }
-      int a = zs_g_abs(zs_g_expr(p, 2));
+      int value = zs_g_expr(p, 2);
+      int a = zs_g_abs(value);
+      writable[count] = value < 0;
       args[count++] = a;
       last = a < 60 ? a % 10 : 1;
       total += last;
@@ -495,9 +497,22 @@ static inline int zs_g_call(zs_g_parser *p, int n, int t) {
       }
     }
   }
-  if (!count && zs_g_named(p, n, "EmitVertex EndPrimitive")) {
+  int a = args[0], b = args[1], c = args[2], lanes = a % 10;
+  int scalar = a - lanes + 1;
+  int numeric = a >= 21 && a <= 54;
+  int integer = a >= 21 && a <= 34;
+  int floating = a >= 41 && a <= 54;
+  int matrix = a >= 100 && a < 300;
+  int square = matrix && a / 10 % 10 == lanes;
+  if ((!count && zs_g_named(p, n, "EmitVertex EndPrimitive")) ||
+      (count == 1 && a == 21 &&
+       zs_g_named(p, n, "EmitStreamVertex EndStreamPrimitive"))) {
     zs_g_stage(p, 4);
     return 1;
+  }
+  if (!count && zs_g_named(p, n, "ftransform")) {
+    zs_g_stage(p, 1);
+    return 44;
   }
   if (!count && p->stage == 5 && zs_g_named(p, n, "barrier")) {
     return 1;
@@ -511,81 +526,244 @@ static inline int zs_g_call(zs_g_parser *p, int n, int t) {
                            "memoryBarrierAtomicCounter")) {
     return 1;
   }
-  if (!count) {
-    return zs_g_fail(p, "no matching function");
+  if (count == 1 && a == 11 &&
+      zs_g_named(p, n, "anyInvocation allInvocations allInvocationsEqual")) {
+    return 11;
   }
-  int a = args[0];
-  if (count == 1 && zs_g_named(p, n,
-                               "dFdx dFdy fwidth dFdxFine dFdyFine fwidthFine "
-                               "dFdxCoarse dFdyCoarse fwidthCoarse")) {
+  if (a >= 41 && a <= 44 &&
+      ((count == 1 &&
+        zs_g_named(p, n,
+                   "dFdx dFdy fwidth dFdxFine dFdyFine fwidthFine dFdxCoarse "
+                   "dFdyCoarse fwidthCoarse interpolateAtCentroid")) ||
+       (count == 2 && ((b == 21 && zs_g_named(p, n, "interpolateAtSample")) ||
+                       (b == 42 && zs_g_named(p, n, "interpolateAtOffset")))))) {
     zs_g_stage(p, 2);
     return a;
   }
-  if (count == 1 &&
-      zs_g_named(p, n,
-                 "radians degrees sin cos tan asin acos atan sinh cosh tanh asinh "
-                 "acosh atanh exp log exp2 log2 sqrt inversesqrt abs sign floor trunc "
-                 "round roundEven ceil fract normalize transpose inverse not")) {
-    return a;
-  }
-  if (count == 1 && zs_g_named(p, n, "length determinant")) {
-    return a / 10 == 5 || a / 100 == 2 ? 51 : 41;
-  }
-  if (count == 1 && zs_g_named(p, n, "any all")) {
-    return 11;
-  }
-  if (count == 1 && zs_g_named(p, n, "isnan isinf")) {
-    return 10 + a % 10;
-  }
-  if (count == 1 && zs_g_named(p, n, "floatBitsToInt bitCount findLSB findMSB")) {
-    return 20 + a % 10;
-  }
-  if (count == 1 && zs_g_named(p, n, "floatBitsToUint")) {
-    return 30 + a % 10;
-  }
-  if (count == 1 && zs_g_named(p, n, "uintBitsToFloat intBitsToFloat")) {
-    return 40 + a % 10;
-  }
-  if (count == 2 && zs_g_named(p, n, "distance dot") && a == args[1]) {
-    return a / 10 == 5 ? 51 : 41;
-  }
-  if (count == 2 &&
-      zs_g_named(
-          p, n, "lessThan lessThanEqual greaterThan greaterThanEqual equal notEqual") &&
-      a == args[1]) {
-    return 10 + a % 10;
-  }
-  if (count == 2 && zs_g_named(p, n, "cross") && a == args[1] && (a == 43 || a == 53)) {
-    return a;
-  }
-  if (count == 2 &&
-      zs_g_named(p, n,
-                 "min max pow atan mod modf reflect matrixCompMult atomicAdd atomicMin "
-                 "atomicMax atomicAnd atomicOr atomicXor atomicExchange")) {
-    return a;
-  }
-  if (count == 2 && zs_g_named(p, n, "step")) {
-    return args[1];
-  }
-  if (count == 3 &&
-      zs_g_named(p, n, "clamp mix fma faceforward refract atomicCompSwap")) {
-    return a;
-  }
-  if (count == 3 && zs_g_named(p, n, "smoothstep")) {
-    return args[2];
-  }
-  if (a >= 300 && a < 400) {
-    if (count >= 2 &&
-        zs_g_named(p, n,
-                   "texture texture2D textureCube textureProj textureLod textureOffset "
-                   "textureGrad textureGather texelFetch texelFetchOffset imageLoad")) {
-      return a - 300 + 4;
+  if (count == 1) {
+    if (numeric && zs_g_named(p, n, "abs sign")) {
+      return a;
     }
-    if (count == 3 && zs_g_named(p, n, "imageStore")) {
+    if (numeric &&
+        zs_g_named(p, n,
+                   "radians degrees sin cos tan asin acos atan sinh cosh tanh asinh "
+                   "acosh atanh exp log exp2 log2 sqrt inversesqrt floor trunc round "
+                   "roundEven ceil fract normalize")) {
+      return integer ? 40 + lanes : a;
+    }
+    if (matrix && zs_g_named(p, n, "transpose")) {
+      return a / 100 * 100 + lanes * 10 + a / 10 % 10;
+    }
+    if (square && zs_g_named(p, n, "inverse")) {
+      return a;
+    }
+    if (square && zs_g_named(p, n, "determinant")) {
+      return a >= 200 ? 51 : 41;
+    }
+    if (numeric && zs_g_named(p, n, "length")) {
+      return scalar == 51 ? 51 : 41;
+    }
+    if (a >= 12 && a <= 14 && zs_g_named(p, n, "any all")) {
+      return 11;
+    }
+    if (a >= 12 && a <= 14 && zs_g_named(p, n, "not")) {
+      return a;
+    }
+    if (floating && zs_g_named(p, n, "isnan isinf")) {
+      return 10 + lanes;
+    }
+    if (integer && zs_g_named(p, n, "bitfieldReverse")) {
+      return a;
+    }
+    if (integer && zs_g_named(p, n, "bitCount findLSB findMSB")) {
+      return 20 + lanes;
+    }
+    if (scalar == 41 && zs_g_named(p, n, "floatBitsToInt")) {
+      return 20 + lanes;
+    }
+    if (scalar == 41 && zs_g_named(p, n, "floatBitsToUint")) {
+      return 30 + lanes;
+    }
+    if ((scalar == 21 && zs_g_named(p, n, "intBitsToFloat")) ||
+        (scalar == 31 && zs_g_named(p, n, "uintBitsToFloat"))) {
+      return 40 + lanes;
+    }
+    if (a == 32 && zs_g_named(p, n, "packDouble2x32")) {
+      return 51;
+    }
+    if (a == 51 && zs_g_named(p, n, "unpackDouble2x32")) {
+      return 32;
+    }
+    if (a == 42 && zs_g_named(p, n, "packHalf2x16 packSnorm2x16 packUnorm2x16")) {
+      return 31;
+    }
+    if (a == 44 && zs_g_named(p, n, "packSnorm4x8 packUnorm4x8")) {
+      return 31;
+    }
+    if (a == 31 && zs_g_named(p, n, "unpackHalf2x16 unpackSnorm2x16 unpackUnorm2x16")) {
+      return 42;
+    }
+    if (a == 31 && zs_g_named(p, n, "unpackSnorm4x8 unpackUnorm4x8")) {
+      return 44;
+    }
+    if (floating && zs_g_named(p, n, "noise1 noise2 noise3 noise4")) {
+      return 40 + p->s[n + 5] - '0';
+    }
+  }
+  if (count == 2) {
+    if (floating && a == b && zs_g_named(p, n, "distance dot")) {
+      return scalar;
+    }
+    if (a == b && lanes > 1 &&
+        ((numeric &&
+          zs_g_named(p, n, "lessThan lessThanEqual greaterThan greaterThanEqual")) ||
+         (a < 60 && zs_g_named(p, n, "equal notEqual")))) {
+      return 10 + lanes;
+    }
+    if (a == b && (a == 43 || a == 53) && zs_g_named(p, n, "cross")) {
+      return a;
+    }
+    if (numeric && (a == b || b == scalar) && zs_g_named(p, n, "min max")) {
+      return a;
+    }
+    if (floating && a == b && zs_g_named(p, n, "pow atan reflect")) {
+      return a;
+    }
+    if (floating && (a == b || b == scalar) && zs_g_named(p, n, "mod")) {
+      return a;
+    }
+    if (floating && a == b && writable[1] && zs_g_named(p, n, "modf")) {
+      return a;
+    }
+    if (matrix && a == b && zs_g_named(p, n, "matrixCompMult")) {
+      return a;
+    }
+    if (floating && b / 10 == a / 10 && lanes > 1 && b % 10 > 1 &&
+        zs_g_named(p, n, "outerProduct")) {
+      return (scalar == 41 ? 100 : 200) + b % 10 * 10 + lanes;
+    }
+    if (floating && b == 20 + lanes &&
+        (zs_g_named(p, n, "ldexp") || (writable[1] && zs_g_named(p, n, "frexp")))) {
+      return a;
+    }
+    if (floating && (a == b || (lanes == 1 && a / 10 == b / 10)) &&
+        zs_g_named(p, n, "step")) {
+      return b;
+    }
+    if (integer && lanes == 1 && b == a &&
+        zs_g_named(p, n,
+                   "atomicAdd atomicMin atomicMax atomicAnd atomicOr atomicXor "
+                   "atomicExchange")) {
+      return a;
+    }
+  }
+  if (count == 3) {
+    if (numeric && b == c && (a == b || b == scalar) && zs_g_named(p, n, "clamp")) {
+      return a;
+    }
+    if (a == b && a < 60 && zs_g_named(p, n, "mix") &&
+        ((floating && (c == a || c == scalar)) || c == 10 + lanes)) {
+      return a;
+    }
+    if (floating && a == b && b == c && zs_g_named(p, n, "fma faceforward")) {
+      return a;
+    }
+    if (floating && a == b && c == scalar && zs_g_named(p, n, "refract")) {
+      return a;
+    }
+    if (floating && a == b && (a == c || (lanes == 1 && a / 10 == c / 10)) &&
+        zs_g_named(p, n, "smoothstep")) {
+      return c;
+    }
+    if (integer && b == 21 && c == 21 && zs_g_named(p, n, "bitfieldExtract")) {
+      return a;
+    }
+    if (integer && lanes == 1 && a == b && b == c &&
+        zs_g_named(p, n, "atomicCompSwap")) {
+      return a;
+    }
+    if (scalar == 31 && a == b && b == c && writable[2] &&
+        zs_g_named(p, n, "uaddCarry usubBorrow")) {
+      return a;
+    }
+  }
+  if (count == 4 && integer && a == b) {
+    if (c == 21 && args[3] == 21 && zs_g_named(p, n, "bitfieldInsert")) {
+      return a;
+    }
+    if (a == c && a == args[3] && writable[2] && writable[3] &&
+        ((scalar == 31 && zs_g_named(p, n, "umulExtended")) ||
+         (scalar == 21 && zs_g_named(p, n, "imulExtended")))) {
       return 1;
     }
-    if (zs_g_named(p, n, "textureSize imageSize")) {
+  }
+  if (a == 31 &&
+      ((count == 1 &&
+        zs_g_named(p, n,
+                   "atomicCounter atomicCounterIncrement atomicCounterDecrement")) ||
+       (count == 2 && b == 31 &&
+        zs_g_named(p, n,
+                   "atomicCounterAdd atomicCounterSubtract atomicCounterMin "
+                   "atomicCounterMax atomicCounterAnd atomicCounterOr atomicCounterXor "
+                   "atomicCounterExchange")) ||
+       (count == 3 && b == 31 && c == 31 &&
+        zs_g_named(p, n, "atomicCounterCompSwap")))) {
+    return 31;
+  }
+  if (a >= 300 && a < 400) {
+    if (count == 1 &&
+        zs_g_named(p, n, "textureSamples textureQueryLevels imageSamples")) {
+      return 21;
+    }
+    if (count == 2 && zs_g_named(p, n, "textureQueryLod")) {
+      return 42;
+    }
+    if (count >= 1 && count <= 2 && zs_g_named(p, n, "textureSize imageSize")) {
       return 22;
+    }
+    if (count >= 1 && count <= 2 && zs_g_named(p, n, "subpassLoad")) {
+      return a - 300 + 4;
+    }
+    if (count >= 2 && count <= 3 &&
+        zs_g_named(p, n,
+                   "texture texture1D texture2D texture3D textureCube textureProj "
+                   "texture1DProj texture2DProj texture3DProj shadow1D shadow2D "
+                   "shadow1DProj shadow2DProj texelFetch imageLoad")) {
+      return a - 300 + 4;
+    }
+    if (count >= 3 && count <= 4 &&
+        zs_g_named(p, n,
+                   "textureOffset textureProjOffset textureLod texture1DLod "
+                   "texture2DLod texture3DLod textureCubeLod textureProjLod "
+                   "texture1DProjLod texture2DProjLod texture3DProjLod shadow1DLod "
+                   "shadow2DLod shadow1DProjLod shadow2DProjLod texelFetchOffset")) {
+      return a - 300 + 4;
+    }
+    if (count == 4 &&
+        zs_g_named(
+            p, n,
+            "textureGrad textureProjGrad textureLodOffset textureProjLodOffset")) {
+      return a - 300 + 4;
+    }
+    if (count == 5 && zs_g_named(p, n, "textureGradOffset textureProjGradOffset")) {
+      return a - 300 + 4;
+    }
+    if (count >= 2 && count <= 3 && zs_g_named(p, n, "textureGather")) {
+      return a - 300 + 4;
+    }
+    if (count >= 3 && count <= 4 &&
+        zs_g_named(p, n, "textureGatherOffset textureGatherOffsets")) {
+      return a - 300 + 4;
+    }
+    if (count >= 3 && count <= 4 && zs_g_named(p, n, "imageStore")) {
+      return 1;
+    }
+    if ((count >= 3 && count <= 4 &&
+         zs_g_named(p, n,
+                    "imageAtomicAdd imageAtomicMin imageAtomicMax imageAtomicAnd "
+                    "imageAtomicOr imageAtomicXor imageAtomicExchange")) ||
+        (count >= 4 && count <= 5 && zs_g_named(p, n, "imageAtomicCompSwap"))) {
+      return a - 300 + 1;
     }
   }
   return zs_g_fail(p, "no matching function overload");
