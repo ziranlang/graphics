@@ -39,38 +39,95 @@ int main(void) {
                     "@binding(0) var s:sampler; @fragment fn f(@location(0) "
                     "uv:vec2f)->@location(0) vec4f{return textureSample(tex,s,uv);}",
                     "fragment", "f", 1);
-  const char *bad[] = {"/*",
-                       "fn x(){",
-                       "fn x(){let a=;}",
-                       "fn x(){let a=1;a=2;}",
-                       "var<uniform> a:f32;",
-                       "fn x()->i32{return 1u;}",
-                       "fn x()->i32{if true{return 1;}}",
-                       "fn x(){let a:bool=2;}",
-                       "fn x(){if 1{}}",
-                       "fn x(){foo();}",
-                       "fn x(){x();}",
-                       "fn x(){let a=vec2f().z;}",
-                       "fn x(){let a=vec3f(0,1);}",
-                       "fn x(){let a=1e+;}",
-                       "fn x(){break;}",
-                       "fn x(){return unknown;}",
-                       "fn x(a:T){}",
-                       "fn x(){} fn x(){}",
-                       "@compute fn x(){}",
-                       "@compute @workgroup_size(0) fn x(){}",
-                       "@vertex fn x(){}",
-                       "@fragment @vertex fn x(){}",
-                       "@compute @workgroup_size(1) fn x(){discard;}",
-                       "fn x(){let a=sin();}",
-                       "fn a(){b();}fn b(){a();}",
-                       "@compute @workgroup_size(2) fn c(){d();} fn d(){discard;}",
-                       "fn x(){let a=vec4f(true);}",
-                       "fn f(){let a=transpose(1);}",
-                       "fn x(){let a=1+true;}",
-                       "fn x(){let a=1;let a=2;}",
-                       "fn x(){let a=0;}\n fn y(){_=a;}",
-                       "fn x(){let a=1.0f + 1u;}"};
+  failures += check("const N=2+3*4;const_assert N==14 && !false;alias "
+                    "A=array<i32,N-12>;fn f(){let x=A(1,2);}",
+                    "", "", 1);
+  failures +=
+      check("override n:u32=8;@compute @workgroup_size(n) fn "
+            "main(@builtin(workgroup_id) id:vec3u){if id.x==0u {workgroupBarrier();}}",
+            "compute", "main", 1);
+  failures += check("@group(0) @binding(0) var<uniform> a:f32; @group(0) @binding(0) "
+                    "var<uniform> b:f32; @fragment fn x(){_=a;} @fragment fn y(){_=b;}",
+                    "fragment", "x", 1);
+  failures += check("var<workgroup> x:atomic<u32>; @compute @workgroup_size(1) fn "
+                    "f(){let old:u32=atomicAdd(&x,1u);atomicStore(&x,old);}",
+                    "compute", "f", 1);
+  failures += check("fn f(v:vec3f)->vec3f{return select(v,normalize(v),v>vec3f(0));}",
+                    "", "", 1);
+  failures += check("fn f(v:vec3f)->vec3f{return mix(v,cross(v,v),0.5);}", "", "", 1);
+  failures +=
+      check("fn roundtrip(x:vec4f)->vec4f{return unpack4x8unorm(pack4x8unorm(x));}", "",
+            "", 1);
+  const char *bad[] = {
+      "fn f(){_=pack4x8unorm(vec3f());}",
+      "fn f(){_=unpack2x16float(-1i);}",
+      "@group(0) @binding(0) var<uniform> t:texture_2d<f32>;",
+      "@group(0) @binding(0) var<uniform> a:array<u32>;",
+      "@group(0) @binding(0) var<storage> x:atomic<i32>;",
+      "var<workgroup> n:u32=0u;",
+      "/*",
+      "const_assert 2+2==5;",
+      "const A=4; const_assert A<3;",
+      "const_assert !(1<2);",
+      "const K=1/0;",
+      "const Z=3-3;alias A=array<u32,Z>;",
+      "fn f(v:u32){const C=v;}",
+      "fn f(){let a=true;const_assert a;}",
+      "override n:u32=2; const x=n;",
+      "fn g()->i32{return 1;}fn f(){const x=g();}",
+      "const n=0u; @compute @workgroup_size(n) fn c(){}",
+      "@group(0) @binding(0) var<uniform> a:f32; @group(0u) @binding(1-1) var<uniform> "
+      "b:f32;fn get()->f32{return b;} @fragment fn f(){_=a+get();}",
+      "@compute @workgroup_size(8) fn c(@builtin(local_invocation_index) id:u32){if "
+      "id==0u {workgroupBarrier();}}",
+      "fn sync(){storageBarrier();}@compute @workgroup_size(8) fn "
+      "c(@builtin(global_invocation_id) id:vec3u){let odd=id.x%2u==1u;if odd "
+      "{sync();}}",
+      "@fragment fn f(@location(0) v:f32){if v>0.0{_=dpdx(v);}}",
+      "fn f(){_=sin(true);}",
+      "fn f(){_=sin(1u);}",
+      "fn f(){_=cross(vec2f(),vec2f());}",
+      "fn f(){_=dot(1.,1.);}",
+      "fn f(){_=max(1u,1i);}",
+      "fn f(){_=select(1,2,3);}",
+      "fn f(){_=clamp(1u,2u,3i);}",
+      "fn f(){_=all(vec3f());}",
+      "fn f(){_=determinant(mat2x3f());}",
+      "fn f(){_=arrayLength(1u);}",
+      "fn f(){var a:u32;_=atomicLoad(&a);}",
+      "fn f(){_=textureSample(1,2,3);}",
+      "fn f(){_=countOneBits(1.);}",
+      "fn x(){",
+      "fn x(){let a=;}",
+      "fn x(){let a=1;a=2;}",
+      "var<uniform> a:f32;",
+      "fn x()->i32{return 1u;}",
+      "fn x()->i32{if true{return 1;}}",
+      "fn x(){let a:bool=2;}",
+      "fn x(){if 1{}}",
+      "fn x(){foo();}",
+      "fn x(){x();}",
+      "fn x(){let a=vec2f().z;}",
+      "fn x(){let a=vec3f(0,1);}",
+      "fn x(){let a=1e+;}",
+      "fn x(){break;}",
+      "fn x(){return unknown;}",
+      "fn x(a:T){}",
+      "fn x(){} fn x(){}",
+      "@compute fn x(){}",
+      "@compute @workgroup_size(0) fn x(){}",
+      "@vertex fn x(){}",
+      "@fragment @vertex fn x(){}",
+      "@compute @workgroup_size(1) fn x(){discard;}",
+      "fn x(){let a=sin();}",
+      "fn a(){b();}fn b(){a();}",
+      "@compute @workgroup_size(2) fn c(){d();} fn d(){discard;}",
+      "fn x(){let a=vec4f(true);}",
+      "fn f(){let a=transpose(1);}",
+      "fn x(){let a=1+true;}",
+      "fn x(){let a=1;let a=2;}",
+      "fn x(){let a=0;}\n fn y(){_=a;}",
+      "fn x(){let a=1.0f + 1u;}"};
   for (int i = 0; i < (int)(sizeof bad / sizeof bad[0]); i++) {
     failures += check(bad[i], "", "", 0);
   }

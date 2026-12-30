@@ -9,15 +9,18 @@
 
 typedef struct {
   const char *s;
-  int n, kind, callee, next;
+  int n, kind, callee, next, divergent;
 } zs_w_token;
 
 typedef struct {
   int stage, work, position, location, builtin, group, binding;
+  long long group_id, binding_id;
 } zs_w_attr;
 
 typedef struct {
   int name, type, kind, scope, first, count, body, calls, visiting, restricted;
+  int constant, known, varying, seen;
+  long long value;
   zs_w_attr attr;
 } zs_w_symbol;
 
@@ -32,7 +35,8 @@ typedef struct {
   zs_w_token *tokens;
   zs_w_symbol *symbols, *fields;
   zs_w_composite *types;
-  int ns, nf, nt, limit;
+  int ns, nf, nt, limit, known, constant, varying, divergent;
+  long long value;
 } zs_w_parser;
 
 enum {
@@ -313,6 +317,90 @@ static int zs_w_fit(int dst, int src) {
 
 static int zs_w_expr(zs_w_parser *p, int min);
 
+/* Preserve constant-expression eligibility independently of whether a scalar
+ * value was folded. Override expressions are allowed only in selected contexts. */
+static int zs_w_constant_expr(zs_w_parser *p, int prec, int mode) {
+  int saved = p->constant;
+  p->constant = mode;
+  int t = zs_w_expr(p, prec);
+  p->constant = saved;
+  return t;
+}
+
+static void zs_w_literal(zs_w_parser *p, int i) {
+  const char *s = p->tokens[i].s;
+  int base = 10;
+  if (*s == '0' && (s[1] == 'x' || s[1] == 'X')) {
+    base = 16;
+    s += 2;
+  }
+  long long v = 0;
+  while (zs_w_digit(*s) ||
+         (base == 16 && ((*s >= 'a' && *s <= 'f') || (*s >= 'A' && *s <= 'F')))) {
+    int d = zs_w_digit(*s) ? *s - '0' : (*s | 32) - 'a' + 10;
+    if (v > 4294967295LL) {
+      return;
+    }
+    v = v * base + d;
+    s++;
+  }
+  p->known = 1;
+  p->value = v;
+}
+
+static void zs_w_fold(zs_w_parser *p, int op, int prec, int known, long long x) {
+  long long y = p->value;
+  p->known = 0;
+  if (!known || x < -2147483648LL || x > 2147483647LL || y < -2147483648LL ||
+      y > 2147483647LL) {
+    return;
+  }
+  if (zs_w_eq(p, op, "+")) {
+    x += y;
+  } else if (zs_w_eq(p, op, "-")) {
+    x -= y;
+  } else if (zs_w_eq(p, op, "*")) {
+    x *= y;
+  } else if (zs_w_in(p, op, "/ %")) {
+    if (!y) {
+      zs_w_fail(p, "integer division by zero");
+      return;
+    }
+    x = zs_w_eq(p, op, "/") ? x / y : x % y;
+  } else if (prec == 8) {
+    if (y < 0 || y >= 32 || x < 0) {
+      return;
+    }
+    x = zs_w_eq(p, op, "<") ? x << y : x >> y;
+  } else if (zs_w_eq(p, op, "==")) {
+    x = x == y;
+  } else if (zs_w_eq(p, op, "!=")) {
+    x = x != y;
+  } else if (zs_w_eq(p, op, "<")) {
+    x = x < y;
+  } else if (zs_w_eq(p, op, ">")) {
+    x = x > y;
+  } else if (zs_w_eq(p, op, "<=")) {
+    x = x <= y;
+  } else if (zs_w_eq(p, op, ">=")) {
+    x = x >= y;
+  } else if (zs_w_eq(p, op, "&")) {
+    x &= y;
+  } else if (zs_w_eq(p, op, "|")) {
+    x |= y;
+  } else if (zs_w_eq(p, op, "^")) {
+    x ^= y;
+  } else if (zs_w_eq(p, op, "&&")) {
+    x = x && y;
+  } else if (zs_w_eq(p, op, "||")) {
+    x = x || y;
+  } else {
+    return;
+  }
+  p->known = 1;
+  p->value = x;
+}
+
 static int zs_w_type(zs_w_parser *p, int infer) {
   if (++p->depth > 96) {
     return zs_w_fail(p, "type nesting limit");
@@ -375,28 +463,16 @@ static int zs_w_type(zs_w_parser *p, int infer) {
       }
       if (zs_w_take(p, ",") && !zs_w_at(p, ">")) {
         if (kind == zs_w_array) {
-          if (zs_w_digit(*p->tokens[p->i].s)) {
-            const char *digits = p->tokens[p->i].s;
-            if (digits[0] == '0' && (digits[1] == 'x' || digits[1] == 'X')) {
-              size = -1;
-            } else {
-              while (zs_w_digit(*digits)) {
-                if (size > 214748363) {
-                  return zs_w_fail(p, "array size too large");
-                }
-                size = size * 10 + (*digits++ - '0');
-              }
-            }
-            if (!size) {
-              zs_w_fail(p, "invalid array size");
-            }
-          }
-          int countType = zs_w_expr(p, 9);
+          int countType = zs_w_constant_expr(p, 9, 2);
           if (countType != 2 && countType != 3 && countType != 6) {
             zs_w_fail(p, "integer array length required");
           }
-          if (size < 0) {
-            size = 0;
+          if (p->known) {
+            if (p->value <= 0 || p->value > 2147483647) {
+              zs_w_fail(p, "invalid array size");
+            } else {
+              size = (int)p->value;
+            }
           }
         } else if (kind == zs_w_ptr) {
           zs_w_name(p);
@@ -412,7 +488,10 @@ static int zs_w_type(zs_w_parser *p, int infer) {
                      "sampler sampler_comparison texture_external texture_depth_2d "
                      "texture_depth_2d_array texture_depth_cube "
                      "texture_depth_cube_array texture_depth_multisampled_2d")) {
-    r = 500;
+    r = zs_w_eq(p, i, "sampler")              ? 500
+        : zs_w_eq(p, i, "sampler_comparison") ? 501
+        : zs_w_eq(p, i, "texture_external")   ? 506
+                                              : 505;
   } else if (zs_w_in(
                  p, i,
                  "texture_1d texture_2d texture_2d_array texture_3d texture_cube "
@@ -422,8 +501,11 @@ static int zs_w_type(zs_w_parser *p, int infer) {
     if (n >= 16 && !memcmp(s, "texture_storage_", 16)) {
       zs_w_name(p);
       zs_w_need(p, ",");
-      zs_w_name(p);
-      r = 500;
+      int access = zs_w_name(p);
+      if (!zs_w_in(p, access, "read write read_write")) {
+        zs_w_fail(p, "invalid texture access");
+      }
+      r = zs_w_eq(p, access, "write") ? 507 : zs_w_eq(p, access, "read") ? 508 : 509;
     } else {
       int el = zs_w_type(p, 0);
       if (el < 2 || el > 4) {
@@ -449,12 +531,31 @@ static int zs_w_type(zs_w_parser *p, int infer) {
 
 /* Scalar kind occupies the units digit, vector width the tens digit and
  * matrix column count the hundreds digit. Composite types are interned. */
-static int zs_w_builtin(zs_w_parser *p, int i, int n, int a, int b) {
+static int zs_w_builtin(zs_w_parser *p, int i, int n, int a, int b, int c) {
   int expected = -1, r = a;
+  int sync = zs_w_in(
+      p, i, "workgroupBarrier storageBarrier textureBarrier workgroupUniformLoad");
+  int derivative =
+      zs_w_in(p, i,
+              "dpdx dpdxCoarse dpdxFine dpdy dpdyCoarse dpdyFine fwidth fwidthCoarse "
+              "fwidthFine textureSample textureSampleBias textureSampleCompare");
+  if (sync || derivative) {
+    p->symbols[p->fn].restricted |= 4 | (sync ? 1 : 2);
+    if (p->divergent) {
+      return zs_w_fail(p, "operation requires uniform control flow");
+    }
+  }
+  if (p->constant &&
+      (sync || derivative ||
+       zs_w_in(p, i,
+               "arrayLength textureDimensions textureNumLayers textureNumLevels "
+               "textureNumSamples textureLoad textureStore textureSampleLevel "
+               "textureSampleGrad textureGather textureGatherCompare"))) {
+    return zs_w_fail(p, "runtime builtin in constant expression");
+  }
   if (zs_w_in(p, i, "workgroupBarrier storageBarrier textureBarrier")) {
     expected = 0;
     r = 0;
-    p->symbols[p->fn].restricted |= 1;
   } else if (zs_w_in(
                  p, i,
                  "abs acos acosh asin asinh atan atanh ceil cos cosh countLeadingZeros "
@@ -468,20 +569,13 @@ static int zs_w_builtin(zs_w_parser *p, int i, int n, int a, int b) {
                  "subgroupInclusiveAdd subgroupInclusiveMul subgroupBroadcastFirst "
                  "quadSwapX quadSwapY quadSwapDiagonal")) {
     expected = 1;
-    if (zs_w_in(p, i,
-                "dpdx dpdxCoarse dpdxFine dpdy dpdyCoarse dpdyFine fwidth fwidthCoarse "
-                "fwidthFine")) {
-      p->symbols[p->fn].restricted |= 2;
-    }
     if (zs_w_eq(p, i, "transpose")) {
       if (a < 100 || a >= 500) {
         return zs_w_fail(p, "expected matrix");
       }
       r = a / 100 * 10 + a / 10 % 10 * 100 + a % 10;
     }
-    if (zs_w_eq(p, i, "workgroupUniformLoad")) {
-      r = 9;
-    }
+
   } else if (zs_w_in(p, i, "all any subgroupAll subgroupAny subgroupElect")) {
     expected = zs_w_eq(p, i, "subgroupElect") ? 0 : 1;
     r = 1;
@@ -530,7 +624,18 @@ static int zs_w_builtin(zs_w_parser *p, int i, int n, int a, int b) {
     expected = zs_w_eq(p, i, "atomicLoad")                  ? 1
                : zs_w_eq(p, i, "atomicCompareExchangeWeak") ? 3
                                                             : 2;
-    r = zs_w_eq(p, i, "atomicStore") ? 0 : 9;
+    if (a <= 1000 || p->types[a - 1000].kind != zs_w_ptr) {
+      return zs_w_fail(p, "expected atomic pointer");
+    }
+    int atom = p->types[a - 1000].element;
+    if (atom <= 1000 || p->types[atom - 1000].kind != zs_w_atomic) {
+      return zs_w_fail(p, "expected atomic pointer");
+    }
+    int scalar = p->types[atom - 1000].element;
+    if ((n >= 2 && !zs_w_fit(scalar, b)) || (n >= 3 && !zs_w_fit(scalar, c))) {
+      return zs_w_fail(p, "wrong atomic operand");
+    }
+    r = expected == 3 ? 9 : zs_w_eq(p, i, "atomicStore") ? 0 : scalar;
   } else if (zs_w_in(p, i,
                      "textureDimensions textureGather textureGatherCompare textureLoad "
                      "textureSample textureSampleBias textureSampleCompare "
@@ -541,19 +646,154 @@ static int zs_w_builtin(zs_w_parser *p, int i, int n, int a, int b) {
                                                 : 3)) {
       zs_w_fail(p, "missing texture arguments");
     }
-    r = zs_w_eq(p, i, "textureStore") ? 0 : 9;
+    int tex = zs_w_eq(p, i, "textureGather") && a < 500 ? b : a;
+    if (tex < 502 || tex > 509) {
+      return zs_w_fail(p, "expected texture");
+    }
+    if (zs_w_eq(p, i, "textureStore")) {
+      if (tex != 507 && tex != 509) {
+        return zs_w_fail(p, "expected writable storage texture");
+      }
+      r = 0;
+    } else if (zs_w_eq(p, i, "textureDimensions")) {
+      if (n > 2) {
+        return zs_w_fail(p, "invalid textureDimensions arguments");
+      }
+      r = 9;
+    } else if (zs_w_eq(p, i, "textureLoad")) {
+      if (tex == 507) {
+        return zs_w_fail(p, "write-only texture");
+      }
+      r = tex == 505 ? 4 : tex <= 504 ? 40 + tex - 500 : 9;
+    } else if (zs_w_in(p, i, "textureGather textureGatherCompare")) {
+      r = tex <= 504 ? 40 + tex - 500 : 44;
+    } else {
+      int compare = zs_w_in(p, i, "textureSampleCompare textureSampleCompareLevel");
+      if (b != (compare ? 501 : 500) || (compare && tex != 505) || tex < 504 ||
+          tex > 506) {
+        return zs_w_fail(p, "incompatible texture or sampler");
+      }
+      r = tex == 505 ? 4 : 44;
+    }
   } else {
     return zs_w_fail(p, "unknown function");
   }
   if (expected >= 0 && expected != n) {
     zs_w_fail(p, "wrong builtin argument count");
   }
+  if (zs_w_in(p, i, "textureNumLayers textureNumLevels textureNumSamples") &&
+      (a < 502 || a > 509)) {
+    return zs_w_fail(p, "texture query requires texture");
+  }
+  if (zs_w_eq(p, i, "workgroupUniformLoad")) {
+    if (a <= 1000 || p->types[a - 1000].kind != zs_w_ptr) {
+      return zs_w_fail(p, "workgroupUniformLoad requires pointer");
+    }
+    r = p->types[a - 1000].element;
+  }
+  if (zs_w_in(p, i,
+              "unpack4x8snorm unpack4x8unorm unpack4xI8 unpack4xU8 unpack2x16snorm "
+              "unpack2x16unorm unpack2x16float")) {
+    if (!zs_w_fit(3, a)) {
+      return zs_w_fail(p, "unpack requires u32");
+    }
+    r = zs_w_eq(p, i, "unpack4xI8")                      ? 42
+        : zs_w_eq(p, i, "unpack4xU8")                    ? 43
+        : zs_w_in(p, i, "unpack4x8snorm unpack4x8unorm") ? 44
+                                                         : 24;
+  }
+  if (zs_w_in(p, i,
+              "pack4x8snorm pack4x8unorm pack4xI8 pack4xU8 pack4xI8Clamp pack4xU8Clamp "
+              "pack2x16snorm pack2x16unorm pack2x16float")) {
+    int want = zs_w_in(p, i, "pack4xI8 pack4xI8Clamp")      ? 42
+               : zs_w_in(p, i, "pack4xU8 pack4xU8Clamp")    ? 43
+               : zs_w_in(p, i, "pack4x8snorm pack4x8unorm") ? 44
+                                                            : 24;
+    if (!zs_w_fit(want, a)) {
+      return zs_w_fail(p, "incorrect pack vector type");
+    }
+  }
+  if (zs_w_eq(p, i, "arrayLength")) {
+    if (a <= 1000 || p->types[a - 1000].kind != zs_w_ptr) {
+      return zs_w_fail(p, "arrayLength requires a pointer");
+    }
+    int el = p->types[a - 1000].element;
+    if (el <= 1000 || p->types[el - 1000].kind != zs_w_array ||
+        p->types[el - 1000].size) {
+      return zs_w_fail(p, "expected runtime array");
+    }
+  }
+  if (zs_w_in(p, i, "all any subgroupAll subgroupAny") && a != 9 &&
+      (a >= 100 || a % 10 != 1)) {
+    return zs_w_fail(p, "expected boolean argument");
+  }
+  if (zs_w_eq(p, i, "determinant") && (a < 100 || a >= 500 || a / 100 != a / 10 % 10)) {
+    return zs_w_fail(p, "expected square matrix");
+  }
+  if (zs_w_in(p, i, "abs sign min max clamp dot") && a != 9 &&
+      (a >= 100 || a % 10 == 1)) {
+    return zs_w_fail(p, "expected numeric argument");
+  }
+  if (zs_w_in(p, i,
+              "countLeadingZeros countTrailingZeros countOneBits firstLeadingBit "
+              "firstTrailingBit reverseBits extractBits insertBits") &&
+      a != 9 && (a >= 100 || (a % 10 != 2 && a % 10 != 3 && a % 10 != 6))) {
+    return zs_w_fail(p, "expected integer argument");
+  }
+  if (zs_w_in(p, i,
+              "acos acosh asin asinh atan atanh atan2 ceil cos cosh degrees exp exp2 "
+              "floor fract inverseSqrt log log2 normalize quantizeToF16 radians round "
+              "saturate sin sinh sqrt tan tanh trunc length distance cross pow mix "
+              "smoothstep step reflect refract fma faceForward dpdx dpdy fwidth") &&
+      a != 9) {
+    if (a >= 100 || a % 10 < 4) {
+      return zs_w_fail(p, "expected floating point argument");
+    }
+    if (n > 1 && b != 9 && (b >= 100 || b % 10 < 4)) {
+      return zs_w_fail(p, "expected floating point argument");
+    }
+    if (r % 10 == 6) {
+      r++;
+    }
+  }
+  if (zs_w_in(p, i, "dot normalize reflect refract faceForward") && a != 9 && a < 20) {
+    return zs_w_fail(p, "expected vector");
+  }
+  if (zs_w_eq(p, i, "cross") && a != 9 && a / 10 != 3) {
+    return zs_w_fail(p, "expected vec3");
+  }
+  if (zs_w_in(p, i,
+              "min max clamp mix cross dot reflect refract select atan2 step pow "
+              "smoothstep distance fma faceForward")) {
+    if (!zs_w_fit(a, b) && !zs_w_fit(b, a)) {
+      return zs_w_fail(p, "incompatible builtin arguments");
+    }
+    int common = zs_w_fit(a, b) ? a : b;
+    if (zs_w_eq(p, i, "select")) {
+      if (c != 9 && c != 1 && c != common / 10 * 10 + 1) {
+        return zs_w_fail(p, "invalid select condition");
+      }
+    } else if (n == 3 && c != 9) {
+      int target = zs_w_eq(p, i, "refract") || (zs_w_eq(p, i, "mix") && c < 10)
+                       ? common % 10
+                       : common;
+      if (!zs_w_fit(target, c) && !zs_w_fit(c, target)) {
+        return zs_w_fail(p, "incompatible third argument");
+      }
+      if (zs_w_eq(p, i, "smoothstep")) {
+        r = zs_w_fit(c, common) ? c : common;
+        if (r % 10 == 6) {
+          r++;
+        }
+      }
+    }
+  }
   return r;
 }
 
 static int zs_w_call(zs_w_parser *p, int i, int type, int fn) {
   zs_w_symbol *v = &p->symbols[fn];
-  int n = 0, a = 0, b = 0, width = 0;
+  int n = 0, a = 0, b = 0, c = 0, width = 0;
   zs_w_need(p, "(");
   while (!p->failed && !zs_w_at(p, ")")) {
     int t = zs_w_expr(p, 1);
@@ -562,6 +802,9 @@ static int zs_w_call(zs_w_parser *p, int i, int type, int fn) {
     }
     if (!n) {
       a = t;
+    }
+    if (n == 2) {
+      c = t;
     }
     if (n == 1) {
       b = t;
@@ -590,16 +833,20 @@ static int zs_w_call(zs_w_parser *p, int i, int type, int fn) {
     }
   }
   zs_w_need(p, ")");
+  if (!type || type > 3 || n != 1) {
+    p->known = 0;
+  }
   if (fn) {
     if (n != v->count && (!type || n)) {
       zs_w_fail(p, "wrong argument count");
     }
     if (!type) {
+      p->tokens[i].divergent = p->divergent;
       p->tokens[i].callee = fn;
       p->tokens[i].next = p->symbols[p->fn].calls;
       p->symbols[p->fn].calls = i;
     }
-    if (!type && (!p->fn || fn == p->fn || v->attr.stage)) {
+    if (!type && (p->constant || !p->fn || fn == p->fn || v->attr.stage)) {
       zs_w_fail(p, "invalid function call");
     }
     return v->type;
@@ -611,7 +858,7 @@ static int zs_w_call(zs_w_parser *p, int i, int type, int fn) {
     return type;
   }
   if (!type) {
-    return zs_w_builtin(p, i, n, a, b);
+    return zs_w_builtin(p, i, n, a, b, c);
   }
   if (type < 10 && a >= 10) {
     zs_w_fail(p, "expected scalar argument");
@@ -648,19 +895,36 @@ static int zs_w_call(zs_w_parser *p, int i, int type, int fn) {
 
 static int zs_w_primary(zs_w_parser *p) {
   int i = p->i, t = p->tokens[i].kind;
+  p->known = 0;
   if (t > 0 && t < 10) {
+    if (t == 2 || t == 3 || t == 6) {
+      zs_w_literal(p, i);
+    }
     if (t == 5 && !p->f16) {
       zs_w_fail(p, "f16 requires enable f16");
     }
     p->i++;
   } else if (zs_w_take(p, "true") || zs_w_take(p, "false")) {
     t = 1;
+    p->known = 1;
+    p->value = zs_w_eq(p, i, "true");
   } else if (zs_w_take(p, "(")) {
     t = zs_w_expr(p, 1);
     zs_w_need(p, ")");
   } else if (zs_w_in(p, i, "! - ~ * &")) {
     p->i++;
     t = zs_w_expr(p, 12);
+    if (p->known) {
+      if (zs_w_eq(p, i, "-")) {
+        p->value = -p->value;
+      } else if (zs_w_eq(p, i, "!")) {
+        p->value = !p->value;
+      } else if (zs_w_eq(p, i, "~")) {
+        p->value = ~p->value;
+      } else {
+        p->known = 0;
+      }
+    }
     if (zs_w_eq(p, i, "!") && t != 9 && t % 10 != 1) {
       zs_w_fail(p, "expected boolean");
     }
@@ -701,6 +965,17 @@ static int zs_w_primary(zs_w_parser *p) {
           return zs_w_fail(p, "unknown value");
         }
         t = v->type;
+        if (p->constant && (!v->constant || v->constant > p->constant)) {
+          zs_w_fail(p, "expected constant expression");
+        }
+        p->known = v->known;
+        p->value = v->value;
+        p->varying += v->varying;
+        if (v->attr.binding && p->fn) {
+          p->tokens[i].callee = j;
+          p->tokens[i].next = p->symbols[p->fn].calls;
+          p->symbols[p->fn].calls = i;
+        }
       }
     }
   }
@@ -711,6 +986,7 @@ static int zs_w_primary(zs_w_parser *p) {
         zs_w_fail(p, "integer index required");
       }
       zs_w_need(p, "]");
+      p->known = 0;
       if (t > 1000 && p->types[t - 1000].kind == zs_w_array) {
         t = p->types[t - 1000].element;
       } else if (t >= 10 && t < 500) {
@@ -808,7 +1084,10 @@ static int zs_w_expr(zs_w_parser *p, int min) {
     }
     int op = p->i;
     p->i += prec == 8 ? 2 : 1;
+    int known = p->known;
+    long long value = p->value;
     int b = zs_w_expr(p, prec + 1);
+    zs_w_fold(p, op, prec, known && p->known, value);
     if (!a || !b) {
       return zs_w_fail(p, "void operand");
     }
@@ -931,7 +1210,16 @@ static void zs_w_attrs(zs_w_parser *p, zs_w_attr *a) {
             (work && zs_w_in(p, p->i, "0 0u 0i"))) {
           zs_w_fail(p, "invalid attribute argument");
         }
-        int t = zs_w_expr(p, 1);
+        int t = zs_w_constant_expr(p, 1, work ? 2 : 1);
+        if (p->known && (p->value < 0 || (work && !p->value))) {
+          zs_w_fail(p, "invalid attribute value");
+        }
+        if (zs_w_eq(p, i, "group")) {
+          a->group_id = p->known ? p->value : -arg;
+        }
+        if (zs_w_eq(p, i, "binding")) {
+          a->binding_id = p->known ? p->value : -arg;
+        }
         if (t != 2 && t != 3 && t != 6) {
           zs_w_fail(p, "expected integer attribute");
         }
@@ -946,7 +1234,7 @@ static void zs_w_attrs(zs_w_parser *p, zs_w_attr *a) {
 
 static void zs_w_decl(zs_w_parser *p, zs_w_attr *a) {
   int start = p->i;
-  int var = zs_w_take(p, "var"), resource = 0, mutable = var;
+  int var = zs_w_take(p, "var"), resource = 0, mutable = var, space = 0;
   if (!var) {
     if (!zs_w_take(p, "const") && !zs_w_take(p, p->scope ? "let" : "override")) {
       zs_w_fail(p, "expected declaration");
@@ -954,7 +1242,7 @@ static void zs_w_decl(zs_w_parser *p, zs_w_attr *a) {
     }
   }
   if (var && zs_w_take(p, "<")) {
-    int space = zs_w_name(p);
+    space = zs_w_name(p);
     if (!zs_w_in(p, space,
                  p->scope ? "function"
                           : "private workgroup storage uniform push_constant")) {
@@ -979,8 +1267,11 @@ static void zs_w_decl(zs_w_parser *p, zs_w_attr *a) {
   if (zs_w_take(p, ":")) {
     type = zs_w_type(p, 0);
   }
-  if (zs_w_take(p, "=")) {
-    int t = zs_w_expr(p, 1);
+  int varying = p->varying;
+  int constant = zs_w_eq(p, start, "const") ? 1 : zs_w_eq(p, start, "override") ? 2 : 0;
+  int init = zs_w_take(p, "=");
+  if (init) {
+    int t = zs_w_constant_expr(p, 1, constant ? constant : p->scope ? 0 : 2);
     if (!t || (type && !zs_w_fit(type, t)) || resource) {
       zs_w_fail(p, "invalid initializer");
     }
@@ -999,21 +1290,41 @@ static void zs_w_decl(zs_w_parser *p, zs_w_attr *a) {
     zs_w_fail(p, "missing initializer or type");
   }
   if (type >= 500 && type < 1000) {
+    if (space) {
+      zs_w_fail(p, "texture or sampler must omit address space");
+    }
+    mutable = 0;
     resource = 1;
   }
-  if (resource != !!a->group || resource != !!a->binding) {
-    zs_w_fail(p, "resource requires group and binding");
+  if (resource && type < 500 && type % 10 == 1) {
+    zs_w_fail(p, "boolean buffer type is not host-shareable");
   }
-  if (resource) {
-    for (int k = 1; k <= p->ns; k++) {
-      zs_w_attr *b = &p->symbols[k].attr;
-      if (zs_w_same(p, a->group, b->group) && zs_w_same(p, a->binding, b->binding)) {
-        zs_w_fail(p, "duplicate resource binding");
-      }
+  if (type > 1000) {
+    zs_w_composite *t = &p->types[type - 1000];
+    if (t->kind == zs_w_atomic &&
+        (!zs_w_in(p, space, "storage workgroup") || !mutable)) {
+      zs_w_fail(p, "atomic requires writable storage or workgroup memory");
     }
+    if (t->kind == zs_w_array && !t->size && zs_w_eq(p, space, "uniform")) {
+      zs_w_fail(p, "runtime array requires storage address space");
+    }
+  }
+  if (init && zs_w_eq(p, space, "workgroup")) {
+    zs_w_fail(p, "workgroup variable cannot have an initializer");
+  }
+  if (resource != !!a->group || resource != !!a->binding) {
+    zs_w_fail(p, resource ? "resource requires group and binding"
+                          : "binding attributes require a resource");
+  }
+  if (resource && (init || !var || p->scope)) {
+    zs_w_fail(p, "invalid resource declaration");
   }
   int j = zs_w_add(p, name, mutable ? zs_w_var : zs_w_const, type);
   p->symbols[j].attr = *a;
+  p->symbols[j].constant = constant;
+  p->symbols[j].known = constant == 1 && p->known;
+  p->symbols[j].value = p->value;
+  p->symbols[j].varying = p->varying != varying || (!p->scope && mutable);
 }
 
 static void zs_w_cond(zs_w_parser *p) {
@@ -1057,7 +1368,11 @@ static void zs_w_simple(zs_w_parser *p) {
     if (!p->failed) {
       p->i += zs_w_in(p, op, "< >") ? 2 : 1;
     }
+    int before = p->varying;
     int rhs = zs_w_expr(p, 1);
+    if (j && (p->divergent || before != p->varying)) {
+      p->symbols[j].varying = 1;
+    }
     if (!zs_w_fit(t, rhs) && (zs_w_eq(p, op, "=") || !zs_w_fit(t % 10, rhs))) {
       zs_w_fail(p, "assignment type mismatch");
     }
@@ -1076,22 +1391,30 @@ static int zs_w_statement(zs_w_parser *p) {
     return zs_w_block(p);
   }
   if (zs_w_take(p, "if")) {
+    int outer = p->divergent;
     int all = 1;
     for (;;) {
+      int before = p->varying;
       zs_w_cond(p);
+      p->divergent |= before != p->varying;
       if (!zs_w_block(p)) {
         all = 0;
       }
       if (!zs_w_take(p, "else")) {
+        p->divergent = outer;
         return 0;
       }
       if (!zs_w_take(p, "if")) {
-        return zs_w_block(p) && all;
+        int last = zs_w_block(p);
+        p->divergent = outer;
+        return last && all;
       }
     }
   }
   if (zs_w_take(p, "switch")) {
+    int outer = p->divergent, before = p->varying;
     int t = zs_w_expr(p, 1);
+    p->divergent |= before != p->varying;
     if (t != 2 && t != 3 && t != 6 && t != 9) {
       zs_w_fail(p, "integer switch required");
     }
@@ -1121,10 +1444,11 @@ static int zs_w_statement(zs_w_parser *p) {
       zs_w_fail(p, "switch needs one default");
     }
     p->switches--;
+    p->divergent = outer;
     return all;
   }
   if (zs_w_in(p, p->i, "while loop for")) {
-    int save = p->ns;
+    int save = p->ns, outer = p->divergent, before = p->varying;
     p->scope++;
     if (zs_w_take(p, "while")) {
       zs_w_cond(p);
@@ -1145,9 +1469,11 @@ static int zs_w_statement(zs_w_parser *p) {
     } else {
       zs_w_need(p, "loop");
     }
+    p->divergent |= before != p->varying;
     p->loops++;
     zs_w_block(p);
     p->loops--;
+    p->divergent = outer;
     p->scope--;
     p->ns = save;
     return 0;
@@ -1180,10 +1506,12 @@ static int zs_w_statement(zs_w_parser *p) {
   } else if (zs_w_take(p, "discard")) {
     p->symbols[p->fn].restricted |= 2;
   } else if (zs_w_take(p, "const_assert")) {
-    if (zs_w_at(p, "false")) {
+    if (zs_w_constant_expr(p, 1, 1) != 1) {
+      zs_w_fail(p, "assertion requires bool");
+    }
+    if (p->known && !p->value) {
       zs_w_fail(p, "assertion failed");
     }
-    zs_w_cond(p);
   } else {
     zs_w_simple(p);
   }
@@ -1354,7 +1682,14 @@ static void zs_w_visit(zs_w_parser *p, int j, int depth) {
   for (int i = v->calls; i && !p->failed; i = p->tokens[i].next) {
     int k = p->tokens[i].callee;
     p->i = i;
+    if (p->symbols[k].kind != zs_w_func) {
+      continue;
+    }
     zs_w_visit(p, k, depth + 1);
+    if (p->tokens[i].divergent && (p->symbols[k].restricted & 4)) {
+      p->i = i;
+      zs_w_fail(p, "call requires uniform control flow");
+    }
     v->restricted |= p->symbols[k].restricted;
   }
   v->visiting = 2;
@@ -1363,6 +1698,35 @@ static void zs_w_visit(zs_w_parser *p, int j, int depth) {
       (((v->restricted & 1) && stage != 3) || ((v->restricted & 2) && stage != 2))) {
     p->i = v->name;
     zs_w_fail(p, "operation unavailable in entry stage");
+  }
+}
+
+/* Binding uniqueness is per statically accessed entry interface. */
+static void zs_w_resources(zs_w_parser *p, int j, int entry, int depth) {
+  if (depth > 129) {
+    zs_w_fail(p, "excessively deep resource graph");
+    return;
+  }
+  zs_w_symbol *v = &p->symbols[j];
+  if (v->seen == entry || p->failed) {
+    return;
+  }
+  v->seen = entry;
+  if (v->attr.binding) {
+    for (int k = 1; k <= p->ns; k++) {
+      zs_w_symbol *b = &p->symbols[k];
+      if (k != j && b->seen == entry && b->attr.binding &&
+          v->attr.group_id == b->attr.group_id &&
+          v->attr.binding_id == b->attr.binding_id) {
+        p->i = v->name;
+        zs_w_fail(p, "duplicate resource binding in entry interface");
+        return;
+      }
+    }
+  } else {
+    for (int i = v->calls; i && !p->failed; i = p->tokens[i].next) {
+      zs_w_resources(p, p->tokens[i].callee, entry, depth + 1);
+    }
   }
 }
 
@@ -1445,7 +1809,9 @@ static void zs_w_module(zs_w_parser *p, const char *stage, const char *entry) {
     p->scope = 1;
     for (int k = 0; k < v->count; k++) {
       zs_w_symbol *f = &p->fields[v->first + k];
-      zs_w_add(p, f->name, zs_w_const, f->type);
+      int param = zs_w_add(p, f->name, zs_w_const, f->type);
+      p->symbols[param].varying =
+          st && !zs_w_in(p, f->attr.builtin, "workgroup_id num_workgroups");
     }
     if (!zs_w_block(p) && v->type) {
       zs_w_fail(p, "missing return");
@@ -1456,6 +1822,11 @@ static void zs_w_module(zs_w_parser *p, const char *stage, const char *entry) {
   for (int j = 1; j <= p->ns && !p->failed; j++) {
     if (p->symbols[j].kind == zs_w_func) {
       zs_w_visit(p, j, 0);
+    }
+  }
+  for (int j = 1; j <= p->ns && !p->failed; j++) {
+    if (p->symbols[j].attr.stage) {
+      zs_w_resources(p, j, j, 0);
     }
   }
   if (!found) {
