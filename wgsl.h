@@ -13,7 +13,7 @@ typedef struct {
 } zs_w_token;
 
 typedef struct {
-  int stage, work, position, location, builtin, group, binding;
+  int stage, work, position, location, builtin, group, binding, must_use;
   long long group_id, binding_id;
 } zs_w_attr;
 
@@ -1237,7 +1237,13 @@ static void zs_w_attrs(zs_w_parser *p, zs_w_attr *a) {
       a->stage = zs_w_eq(p, i, "vertex") ? 1 : zs_w_eq(p, i, "fragment") ? 2 : 3;
       continue;
     }
-    if (zs_w_in(p, i, "invariant must_use")) {
+    if (zs_w_eq(p, i, "must_use")) {
+      if (a->must_use++) {
+        zs_w_fail(p, "duplicate must_use attribute");
+      }
+      continue;
+    }
+    if (zs_w_eq(p, i, "invariant")) {
       continue;
     }
     zs_w_need(p, "(");
@@ -1470,6 +1476,13 @@ static void zs_w_simple(zs_w_parser *p) {
     }
   } else if (!zs_w_eq(p, i + 1, "(") || !zs_w_eq(p, p->i - 1, ")")) {
     zs_w_fail(p, "expected call or assignment");
+  } else if (t &&
+             (j ? p->symbols[j].kind != zs_w_func || p->symbols[j].attr.must_use
+                : !zs_w_in(
+                      p, i,
+                      "atomicLoad atomicAdd atomicSub atomicMax atomicMin atomicAnd "
+                      "atomicOr atomicXor atomicExchange atomicCompareExchangeWeak"))) {
+    zs_w_fail(p, "call result must be used");
   }
 }
 
@@ -1697,6 +1710,9 @@ static void zs_w_signature(zs_w_parser *p, int fn, zs_w_attr *a) {
   while (!p->failed && !zs_w_at(p, end)) {
     zs_w_symbol *f = &p->fields[p->nf++];
     zs_w_attrs(p, &f->attr);
+    if (f->attr.must_use) {
+      zs_w_fail(p, "must_use requires a function");
+    }
     f->name = zs_w_name(p);
     zs_w_need(p, ":");
     f->type = zs_w_type(p, 0);
@@ -1728,10 +1744,16 @@ static void zs_w_signature(zs_w_parser *p, int fn, zs_w_attr *a) {
   if (zs_w_take(p, "->")) {
     zs_w_attr r;
     zs_w_attrs(p, &r);
+    if (r.must_use) {
+      zs_w_fail(p, "must_use requires a function");
+    }
     v->type = zs_w_type(p, 0);
     if (a->stage) {
       pos = zs_w_interface(p, a->stage, 1, v->type, &r);
     }
+  }
+  if (a->must_use && !v->type) {
+    zs_w_fail(p, "must_use requires a return type");
   }
   if (a->stage == 1 && pos != 1) {
     zs_w_fail(p, "vertex requires position output");
@@ -1886,6 +1908,9 @@ static void zs_w_module(zs_w_parser *p, const char *stage, const char *entry) {
     }
     zs_w_attr a;
     zs_w_attrs(p, &a);
+    if (a.must_use && !zs_w_at(p, "fn")) {
+      zs_w_fail(p, "must_use requires a function");
+    }
     if ((a.stage || a.work) && !zs_w_at(p, "fn")) {
       zs_w_fail(p, "stage requires function");
     }

@@ -13,6 +13,16 @@ static int check(const char *s, const char *stage, const char *entry, int expect
 int main(void) {
   int failures = 0;
   failures +=
+      check("@must_use fn a()->i32{return 1;} fn b(){_=a();_=sin(1.0);}", "", "", 1);
+  failures += check("fn a()->i32{return 1;} fn b(){a();}", "", "", 1);
+  failures +=
+      check("var<workgroup> x:atomic<u32>; fn f(){atomicAdd(&x,1u);}", "", "", 1);
+  failures += check("@must_use fn a()->i32{return 1;} fn b(){a();}", "", "", 0);
+  failures += check("@must_use fn a(){}", "", "", 0);
+  failures += check("@must_use @must_use fn a()->i32{return 1;}", "", "", 0);
+  failures += check("fn a(){sin(1.0);}", "", "", 0);
+  failures += check("fn a(){subgroupElect();}", "", "", 0);
+  failures +=
       check("@group(0) @binding(0) var<storage,read> a:buffer; @compute "
             "@workgroup_size(1) fn main(){let n:u32=bufferLength(&a);let "
             "p=bufferView<u32>(&a,0u);let v=bufferArrayView<array<u32>>(&a,0u,n);}",
