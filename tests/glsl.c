@@ -1,0 +1,60 @@
+#include "../glsl.h"
+#include <stdio.h>
+
+static int check(const char *src, const char *stage, int expected) {
+  char error[128];
+  int ok = zs_glsl(src, stage, *stage ? "main" : "", error, 128);
+  if (ok != expected || (!ok && !error[0]) || (ok && error[0])) {
+    printf("%s %s %s\n", stage, src, error);
+    return 1;
+  }
+  return 0;
+}
+
+int main(void) {
+  int failures = 0;
+  failures += check(
+      "#version 330\nin vec3 p; uniform mat4 m; void main(){gl_Position=m*vec4(p,1.);}",
+      "vertex", 1);
+  failures += check("precision mediump float; uniform sampler2D tex;in vec2 uv; out "
+                    "vec4 c;void main(){c=texture(tex,uv); if(c.a<.1) discard;}",
+                    "fragment", 1);
+  failures += check("layout(local_size_x=8) in; layout(std430,binding=0) buffer Data "
+                    "{uint values[];} data;void main(){uint i=gl_GlobalInvocationID.x; "
+                    "data.values[i]+=1u;barrier();}",
+                    "compute", 1);
+  failures += check("struct S{vec2 a;};float f(S s){float v=0.;for(int "
+                    "i=0;i<2;++i)v+=s.a[i];return v;}",
+                    "", 1);
+  failures +=
+      check("layout(points) in;layout(points,max_vertices=1) out;void "
+            "main(){gl_Position=gl_in[0].gl_Position; EmitVertex();EndPrimitive();}",
+            "geometry", 1);
+  failures += check("layout(vertices=3) out;void "
+                    "main(){gl_out[gl_InvocationID].gl_Position=gl_in[0].gl_Position;"
+                    "gl_TessLevelOuter[0]=1.;}",
+                    "tess_control", 1);
+  failures += check("layout(triangles) in;void "
+                    "main(){gl_Position=gl_in[0].gl_Position*gl_TessCoord.x;}",
+                    "tess_evaluation", 1);
+  failures += check("void main();", "vertex", 0);
+  failures += check("void main(float a){}", "vertex", 0);
+  failures += check("void main(){gl_Position=vec3(0);}", "vertex", 0);
+  failures += check("void main(){discard;}", "vertex", 0);
+  failures += check("void main(){vec2 x;x.xx=vec2(0);}", "fragment", 0);
+  failures += check("void main(){vec2 x;x.z=0.;}", "fragment", 0);
+  failures += check("void main(){int x=1;int x;}", "compute", 0);
+  failures += check("void main(){if(1)break;}", "compute", 0);
+  failures += check("float f(){return false;}", "", 0);
+  failures += check("float f(){return x;}", "", 0);
+  failures += check("/*", "", 0);
+  failures += check("void main(){vec4 p=vec4(1.,2.);}", "vertex", 0);
+  failures += check("void main(){float x=1e;}", "vertex", 0);
+  failures += check("void main(){float x=sin(1.,2.);}", "vertex", 0);
+  failures += check("void main(){const int x=1;x++;}", "fragment", 0);
+  char tiny[2];
+  if (zs_glsl("\n@", "", "", tiny, 2) || tiny[0] != '2' || tiny[1]) {
+    failures++;
+  }
+  return failures;
+}
