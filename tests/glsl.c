@@ -75,6 +75,14 @@ int main(void) {
   failures +=
       check("void main(){int e;float x=frexp(1.,e);float y=ldexp(x,e);}", "vertex", 1);
   failures += check("void main(){float x=modf(1.,1.);}", "vertex", 0);
+  failures += check("layout(rgba32f) uniform image2D a; void main(){vec4 "
+                    "p=imageLoad(a,ivec2(0));imageStore(a,ivec2(1),p);}",
+                    "compute", 1);
+  failures +=
+      check("uniform samplerCube s;void main(){vec4 v=textureCube(s,vec3(0.));}",
+            "fragment", 1);
+  failures += check("uniform sampler2D s;void main(){vec4 v=texture2D(s,vec2(0.));}",
+                    "fragment", 1);
   char tiny[2];
   if (zs_glsl("\n@", "", "", tiny, 2) || tiny[0] != '2' || tiny[1]) {
     failures++;

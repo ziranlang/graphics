@@ -330,7 +330,7 @@ static inline int zs_g_type(zs_g_parser *p, int n) {
   if (zs_g_named(p, n, "double")) {
     return 51;
   }
-  if (i > 1 && zs_g_has("biud", s[0])) {
+  if (i > 1 && zs_g_has("biud", s[0]) && !(i >= 5 && zs_g_in(s, 5, "image"))) {
     f = s[0] == 'b' ? 10 : s[0] == 'i' ? 20 : s[0] == 'u' ? 30 : 50;
     s++;
     i--;
@@ -342,8 +342,27 @@ static inline int zs_g_type(zs_g_parser *p, int n) {
       zs_g_in(s, 3, "mat") && zs_g_has("234", s[3]) && f >= 40) {
     return (f == 40 ? 100 : 200) + (s[3] - '0') * 10 + s[i - 1] - '0';
   }
-  if ((i >= 7 && zs_g_in(s, 7, "sampler")) || (i >= 5 && zs_g_in(s, 5, "image")) ||
-      zs_g_in(s, i, "texture2D textureCube subpassInput")) {
+  int sampler = i > 7 && zs_g_in(s, 7, "sampler");
+  int image = i > 5 && zs_g_in(s, 5, "image");
+  if ((sampler || image) && f >= 20 && f <= 40) {
+    int prefix = sampler ? 7 : 5;
+    const char *suffix = s + prefix;
+    int len = i - prefix;
+    int width = zs_g_in(suffix, len, "1D Buffer")                        ? 1
+                : zs_g_in(suffix, len, "2D Cube 2DRect 1DArray 2DMS")    ? 2
+                : zs_g_in(suffix, len, "3D 2DArray CubeArray 2DMSArray") ? 3
+                                                                         : 0;
+    if (width) {
+      return (image ? 350 : 300) + f + width;
+    }
+    if (sampler && f == 40 &&
+        zs_g_in(suffix, len,
+                "1DShadow 2DShadow CubeShadow 2DRectShadow 1DArrayShadow 2DArrayShadow "
+                "CubeArrayShadow")) {
+      return 344;
+    }
+  }
+  if (zs_g_in(s, i, "subpassInput subpassInputMS")) {
     return 300 + f;
   }
   int k = zs_g_lookup(p, n, -1);
@@ -591,7 +610,7 @@ static inline int zs_g_call(zs_g_parser *p, int n, int t) {
     if (a == 32 && zs_g_named(p, n, "packDouble2x32")) {
       return 51;
     }
-    if (a == 51 && zs_g_named(p, n, "unpackDouble2x32")) {
+    if (numeric && lanes == 1 && zs_g_named(p, n, "unpackDouble2x32")) {
       return 32;
     }
     if (a == 42 && zs_g_named(p, n, "packHalf2x16 packSnorm2x16 packUnorm2x16")) {
@@ -711,6 +730,12 @@ static inline int zs_g_call(zs_g_parser *p, int n, int t) {
     return 31;
   }
   if (a >= 300 && a < 400) {
+    int image = a >= 350;
+    int family = (a - (image ? 350 : 300)) / 10 * 10;
+    int result = family + (a == 344 ? 1 : 4);
+    if (image != (p->s[n] == 'i')) {
+      return zs_g_fail(p, "wrong shader resource kind");
+    }
     if (count == 1 &&
         zs_g_named(p, n, "textureSamples textureQueryLevels imageSamples")) {
       return 21;
@@ -719,17 +744,17 @@ static inline int zs_g_call(zs_g_parser *p, int n, int t) {
       return 42;
     }
     if (count >= 1 && count <= 2 && zs_g_named(p, n, "textureSize imageSize")) {
-      return 22;
+      return 20 + (lanes == 4 ? 2 : lanes);
     }
     if (count >= 1 && count <= 2 && zs_g_named(p, n, "subpassLoad")) {
-      return a - 300 + 4;
+      return result;
     }
     if (count >= 2 && count <= 3 &&
         zs_g_named(p, n,
                    "texture texture1D texture2D texture3D textureCube textureProj "
                    "texture1DProj texture2DProj texture3DProj shadow1D shadow2D "
                    "shadow1DProj shadow2DProj texelFetch imageLoad")) {
-      return a - 300 + 4;
+      return result;
     }
     if (count >= 3 && count <= 4 &&
         zs_g_named(p, n,
@@ -737,23 +762,23 @@ static inline int zs_g_call(zs_g_parser *p, int n, int t) {
                    "texture2DLod texture3DLod textureCubeLod textureProjLod "
                    "texture1DProjLod texture2DProjLod texture3DProjLod shadow1DLod "
                    "shadow2DLod shadow1DProjLod shadow2DProjLod texelFetchOffset")) {
-      return a - 300 + 4;
+      return result;
     }
     if (count == 4 &&
         zs_g_named(
             p, n,
             "textureGrad textureProjGrad textureLodOffset textureProjLodOffset")) {
-      return a - 300 + 4;
+      return result;
     }
     if (count == 5 && zs_g_named(p, n, "textureGradOffset textureProjGradOffset")) {
-      return a - 300 + 4;
+      return result;
     }
     if (count >= 2 && count <= 3 && zs_g_named(p, n, "textureGather")) {
-      return a - 300 + 4;
+      return result;
     }
     if (count >= 3 && count <= 4 &&
         zs_g_named(p, n, "textureGatherOffset textureGatherOffsets")) {
-      return a - 300 + 4;
+      return result;
     }
     if (count >= 3 && count <= 4 && zs_g_named(p, n, "imageStore")) {
       return 1;
@@ -763,7 +788,7 @@ static inline int zs_g_call(zs_g_parser *p, int n, int t) {
                     "imageAtomicAdd imageAtomicMin imageAtomicMax imageAtomicAnd "
                     "imageAtomicOr imageAtomicXor imageAtomicExchange")) ||
         (count >= 4 && count <= 5 && zs_g_named(p, n, "imageAtomicCompSwap"))) {
-      return a - 300 + 1;
+      return family + 1;
     }
   }
   return zs_g_fail(p, "no matching function overload");
