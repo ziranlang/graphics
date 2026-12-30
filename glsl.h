@@ -1134,8 +1134,8 @@ static inline void zs_g_global(zs_g_parser *p) {
   }
 }
 
-static inline int zs_glsl(const char *source, const char *stage, const char *entry,
-                          char *error, int capacity) {
+static inline int zs_g_parse(const char *source, const char *stage, const char *entry,
+                             char *error, int capacity) {
   zs_g_parser p = {0};
   p.s = source ? source : "";
   p.cap = capacity;
@@ -1172,5 +1172,79 @@ static inline int zs_glsl(const char *source, const char *stage, const char *ent
     return zs_g_fail(&p, "missing entry definition");
   }
   return !p.bad;
+}
+
+/* Use the common macro expander with GLSL directives and no filesystem. */
+#include "../cpp/preprocess.h"
+
+static int zs_g_directive(Context *c, const char *word, const char *end,
+                          const char *arg) {
+  if (!*word) {
+    return 0;
+  }
+  if (matches(word, end, "version")) {
+    if (c->out.len || !isdigit((unsigned char)*arg)) {
+      return fail(c, "unexpected #version", "");
+    }
+    const char *profile = arg;
+    while (isdigit((unsigned char)*profile)) {
+      profile++;
+    }
+    char version[] = "__VERSION__=000";
+    if (profile - arg != 3) {
+      return fail(c, "invalid shader version", "");
+    }
+    memcpy(version + sizeof version - 4, arg, 3);
+    if (define_macro(c, version, 1)) {
+      return -1;
+    }
+    profile = skip_space(profile);
+    if (!strcmp(profile, "es") || !strncmp(arg, "100", 3)) {
+      if (define_macro(c, "GL_ES=1", 1)) {
+        return -1;
+      }
+    } else if (*profile && strcmp(profile, "core") &&
+               strcmp(profile, "compatibility")) {
+      return fail(c, "invalid shader profile: ", profile);
+    }
+  } else if (!matches(word, end, "line") && !matches(word, end, "pragma") &&
+             !matches(word, end, "extension")) {
+    return fail(c, "unknown GLSL directive: ", word);
+  }
+  if (append(c, &c->out, "#", 1) || append(c, &c->out, word, strlen(word)) ||
+      append(c, &c->out, "\n", 1)) {
+    return -1;
+  }
+  return 0;
+}
+
+static inline int zs_glsl(const char *source, const char *stage, const char *entry,
+                          char *error, int capacity) {
+  if (!source || !strchr(source, '#')) {
+    return zs_g_parse(source, stage, entry, error, capacity);
+  }
+  Context c = {0};
+  c.path = "<glsl>";
+  c.line = 1;
+  c.directive = zs_g_directive;
+  c.error = error;
+  c.error_size = capacity > 0 ? capacity : 0;
+  if (error && capacity > 0) {
+    *error = 0;
+  }
+  char *input = span(source, source + strlen(source)), *expanded = NULL;
+  if (!input) {
+    fail(&c, "out of memory", "");
+    return 0;
+  }
+  const char *defines[] = {"__VERSION__=110"};
+  int rc = preprocess(&c, input, defines, 1, &expanded);
+  free(input);
+  if (rc) {
+    return 0;
+  }
+  int ok = zs_g_parse(expanded, stage, entry, error, capacity);
+  free(expanded);
+  return ok;
 }
 #endif

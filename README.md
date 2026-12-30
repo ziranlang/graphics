@@ -45,3 +45,42 @@ encoded data each. Small images use those additional slots first. Encoded
 reservations are bounded to 96 MiB across the pool and
 64 MiB per handle. Thumbnails retain aspect ratio and use the same integrity
 checks as originals.
+
+## Shader modules
+
+`ziran/graphics/shader` exports the same C99 checks to all ZX frontends.
+`validateShader(language, source, stage, entry)` returns a boolean.
+`shaderDiagnostic` takes the same arguments and returns an empty string on
+success or the first diagnostic. Pass `wgsl` or `glsl` explicitly. Select
+`vertex`, `fragment` or `compute` and an entry name, or use two empty strings
+for a library. GLSL also accepts `geometry`, `tess_control` and `tess_evaluation`.
+C99 callers can include `shader.h` and call `zs_validate` with a diagnostic
+buffer and capacity. A null buffer with zero capacity discards the diagnostic.
+
+```ts
+import { validateShader } from "ziran/graphics/shader";
+const valid = validateShader("wgsl", "@compute @workgroup_size(1) fn run() {}", "compute", "run");
+```
+
+With an open GPU window, `submitShaderProgram(id, language, vertex, fragment)`
+checks two `main` entries and passes the original UTF-8 sources to `gpuProgram`.
+Use a unique positive signed 32-bit ID within that window. Release it with
+`dropShaderProgram(id)` before closing the window or reusing the ID. Both calls
+return an empty string on acceptance or a diagnostic. The native GPU provider
+links GLSL. The Web provider submits WGSL modules, with asynchronous pipeline
+validation at draw time. Raylib uses the same `shader_program.h` packet format.
+Compute validation does not dispatch a kernel. There is no language translation.
+
+The parsers check declarations, expressions, types, control flow and stage
+entries. They implement subsets of [WGSL 2026-11-28](https://www.w3.org/TR/2026/CRD-WGSL-20261128/)
+and [GLSL 4.60](https://registry.khronos.org/OpenGL/specs/gl/GLSLangSpec.4.60.pdf).
+A successful source check cannot establish device features, resource limits,
+full overload resolution, constant evaluation, uniformity or pipeline linkage.
+GLSL macros and conditionals reuse `ziran/cpp` in memory. File inclusion is disabled.
+
+Ziran's BSD-3-Clause DOM WGSL parser and raylib fragment interpreter are tied to
+runtime values and a software rasterizer respectively. The shared entry needs
+standalone C99 with no display dependency. The Khronos glslang 15.1.0 front end
+(C++, BSD-style licenses) and wgpu 27 Naga (Rust, MIT or Apache-2.0) require
+other toolchains. The portable parsers were written from the language rules.
+The window providers retain responsibility for driver compilation and execution.

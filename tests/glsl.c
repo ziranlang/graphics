@@ -13,6 +13,16 @@ static int check(const char *src, const char *stage, int expected) {
 
 int main(void) {
   int failures = 0;
+  failures += check("#version 300 es\n#if defined(GL_ES) && __VERSION__ == 300\n"
+                    "#define COLOR(x) vec4(x)\nvoid main(){gl_Position=COLOR(1.0);}\n"
+                    "#else\n#error wrong version\n#endif",
+                    "vertex", 1);
+  failures += check("#version 450 core\n#ifdef __ASSEMBLER__\n#error mode\n#endif\n"
+                    "#define N 4\nvoid main(){int x=N;}",
+                    "vertex", 1);
+  failures += check("#if 0\nvoid main(){}\n#endif", "vertex", 0);
+  failures += check("#error bad\nvoid main(){}", "vertex", 0);
+  failures += check("#include \"bad\"\nvoid main(){}", "vertex", 0);
   failures += check(
       "#version 330\nin vec3 p; uniform mat4 m; void main(){gl_Position=m*vec4(p,1.);}",
       "vertex", 1);

@@ -2,15 +2,20 @@
   "format": 1,
   "name": "ziran/graphics",
   "license": "BSD-3-Clause",
-  "description": "Draw vector graphics and SVG shapes on screen.",
+  "description": "Draw vector graphics, decode images and check WGSL and GLSL shader modules.",
   "entries": {
     "image": {
       "source": "image.ts",
+      "kind": "library"
+    },
+    "shader": {
+      "source": "shader.c",
       "kind": "library"
     }
   },
   "dependencies": {
     "ziran/bytes": "e595aefbad501c9e89b75a71a11a1c70a6c44ef6",
+    "ziran/cpp": "2b5a6a59a364eb405e70368256c3bd18ac58bfbf",
     "ziran/host": "bc8a54302cfe01ed91bcde4341d65fe150f7386e",
     "ziran/json": "5ecbc7dc85cf8103499cfb85d057f824db80e771"
   },
@@ -19,7 +24,11 @@
     "include": [
       "cairo_x11.c",
       "sealed.c",
-      "signature.h"
+      "signature.h",
+      "shader_program.h",
+      "shader.h",
+      "glsl.h",
+      "wgsl.h"
     ]
   },
   "assets": [
