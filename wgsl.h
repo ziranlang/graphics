@@ -1731,9 +1731,15 @@ static void zs_w_resources(zs_w_parser *p, int j, int entry, int depth) {
 }
 
 static void zs_w_module(zs_w_parser *p, const char *stage, const char *entry) {
+  int declarations = 0;
   while (!p->failed && p->i < p->end) {
     if (zs_w_take(p, ";")) {
+      declarations = 1;
       continue;
+    }
+    if (declarations && zs_w_in(p, p->i, "enable requires diagnostic")) {
+      zs_w_fail(p, "directive after declaration");
+      return;
     }
     if (zs_w_in(p, p->i, "enable requires")) {
       int enable = zs_w_take(p, "enable");
@@ -1742,6 +1748,26 @@ static void zs_w_module(zs_w_parser *p, const char *stage, const char *entry) {
       }
       do {
         int feature = zs_w_name(p);
+        /* WGSL 4.1 distinguishes opt-in extensions from language extensions. */
+        const char *names =
+            enable
+                ? "f16 clip_distances dual_source_blending subgroups primitive_index "
+                  "subgroup_size_control atomic_vec2u_min_max"
+                : "readonly_and_readwrite_storage_textures "
+                  "packed_4x8_integer_dot_product unrestricted_pointer_parameters "
+                  "pointer_composite_access uniform_buffer_standard_layout subgroup_id "
+                  "subgroup_uniformity texture_and_sampler_let texture_formats_tier1 "
+                  "linear_indexing immediate_address_space fragment_depth buffer_view "
+                  "swizzle_assignment atomic_vec2u_min_max";
+        if (p->failed) {
+          return;
+        }
+        if (!zs_w_in(p, feature, names)) {
+          p->i = feature;
+          zs_w_fail(p,
+                    enable ? "unknown enable extension" : "unknown language extension");
+          return;
+        }
         if (enable && zs_w_eq(p, feature, "f16")) {
           p->f16 = 1;
         }
@@ -1761,6 +1787,7 @@ static void zs_w_module(zs_w_parser *p, const char *stage, const char *entry) {
       zs_w_need(p, ";");
       continue;
     }
+    declarations = 1;
     if (zs_w_at(p, "const_assert")) {
       zs_w_statement(p);
       continue;

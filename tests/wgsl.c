@@ -12,6 +12,13 @@ static int check(const char *s, const char *stage, const char *entry, int expect
 
 int main(void) {
   int failures = 0;
+  failures +=
+      check("enable f16, subgroups; requires pointer_composite_access;", "", "", 1);
+  failures += check("enable unknown;", "", "", 0);
+  failures += check("requires unknown;", "", "", 0);
+  failures += check("requires f16;", "", "", 0);
+  failures += check("enable pointer_composite_access;", "", "", 0);
+  failures += check("fn f(){} enable f16;", "", "", 0);
   const char *shader =
       "struct V { @builtin(position) pos:vec4f, @location(0) uv:vec2f } @vertex fn "
       "vs(@builtin(vertex_index) i:u32)->V {return V(vec4f(f32(i),0,0,1),vec2f());} "
